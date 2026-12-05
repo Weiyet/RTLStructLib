@@ -35,7 +35,8 @@ check-synth-library:
 	@:
 else ifeq ($(TECH),sky130)
 SYNTH_READ_LIB = read_liberty -lib -ignore_miss_func "$(SKY130_LIBERTY)";
-SYNTH_MAP = synth -top $(SYNTH_TOP) -noabc; \
+# Flatten parameterized helper modules before mapping and checking cell types.
+SYNTH_MAP = synth -top $(SYNTH_TOP) -flatten -noabc; \
     dfflibmap -liberty "$(SKY130_LIBERTY)"; \
     abc -liberty "$(SKY130_LIBERTY)"; \
     hilomap -hicell sky130_fd_sc_hd__conb_1 HI -locell sky130_fd_sc_hd__conb_1 LO; \

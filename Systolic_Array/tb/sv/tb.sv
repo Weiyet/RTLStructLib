@@ -27,11 +27,15 @@ module tb;
     integer test_num = 0;
     reg [255:0] selected_test = "all";
 
+`ifdef SYSTOLIC_ARRAY_NETLIST
+    systolic_array_top dut (
+`else
     systolic_array_top #(
         .ARRAY_ROWS(ARRAY_ROWS), .ARRAY_COLS(ARRAY_COLS), .K_DIM(K_DIM),
         .DATA_WIDTH(DATA_WIDTH), .WEIGHT_WIDTH(WEIGHT_WIDTH),
         .ACC_WIDTH(ACC_WIDTH), .SIGNED_MATH(SIGNED_MATH), .INPUT_SKEW(INPUT_SKEW)
     ) dut (
+`endif
         .clk(clk), .rst_n(rst_n), .start(start), .busy(busy), .done(done),
         .weight_data(weight_data), .weight_valid(weight_valid), .weight_ready(weight_ready),
         .act_data(act_data), .act_valid(act_valid), .act_ready(act_ready),

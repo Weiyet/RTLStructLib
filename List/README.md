@@ -106,5 +106,22 @@ Validated on 2026-10-14 with Icarus Verilog 11.0, cocotb 1.8.1, and Yosys 0.9:
 Before repair, the same default cocotb suite passed 4/7, 2/7, and 1/7
 scenarios for methods 0, 1, and 2 respectively. It exposed empty-operation
 timeouts, changing search inputs, stale sequential sums, and truncated or
-incorrect tree sums. Gate-level simulation and routed timing are not measured.
+incorrect tree sums. Routed timing is not measured.
 
+## Functional gate-level simulation
+
+The SV bench supports `netlist_sim` through the shared Makefile. Configure
+the external SKY130 HD library as described in the
+[root guide](../README.md#sky130-synthesis-and-functional-gls), then run:
+
+```sh
+make -C List/tb/sv netlist_sim TECH=sky130 LENGTH=5 SUM_METHOD=2 DATA_WIDTH=17 SEED=123
+```
+
+Validated with Yosys 0.9 and Icarus at the TT corner: length 8 / method 0, length 5 / method 1, and length 1 / method 2
+with 8-bit data, plus length 5 / method 2 with 17-bit data. All eight
+SKY130 GLS runs passed with seeds 123 and 19. The fixed-array model
+checks searches, sums, sorting, boundaries, and reset recovery.
+Each configuration also passed RTL simulation with seed 123. Xilinx GLS
+was checked on a representative configuration. Forced GLS timeouts return
+nonzero status. These are functional checks without SDF or timing sign-off.

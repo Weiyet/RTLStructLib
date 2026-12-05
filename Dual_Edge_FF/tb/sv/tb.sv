@@ -41,10 +41,14 @@ wire [DUT_DATA_WIDTH-1:0] data_out;
 
 
 
+`ifdef DUAL_EDGE_FF_NETLIST
+   dual_edge_ff DUT (
+`else
    dual_edge_ff #(
         .DATA_WIDTH(DUT_DATA_WIDTH),   
         .RESET_VALUE(DUT_RESET_VALUE) 
     ) DUT (
+`endif
        /*input  wire                  */.clk(clk),
        /*input  wire                  */.rst_n(rst_n),
        /*input  wire [DATA_WIDTH-1:0] */.data_in(data_in),
@@ -73,7 +77,7 @@ begin
                data_in = target_data_wr;
                @ (posedge clk) 
                #1;
-               if (data_out != target_data_wr) begin
+               if (data_out !== target_data_wr) begin
                     $error("%0t Data out is incorrect at posedge, EXP: %0d, ACT: %0d",$realtime, target_data_wr, data_out);
                     err_cnt = err_cnt + 1;               
                end else begin
@@ -83,7 +87,7 @@ begin
                data_in = target_data_wr + 1;
                @ (negedge clk) 
                #1;
-               if (data_out != target_data_wr) begin
+               if (data_out !== target_data_wr) begin
                     $error("%0t Data out is incorrect, should not be updated at posedge, EXP: %0d, ACT: %0d",$realtime, target_data_wr, data_out);
                     err_cnt = err_cnt + 1;               
                end
@@ -98,7 +102,7 @@ begin
                data_in = target_data_wr;
                @ (negedge clk) 
                #1;
-               if (data_out != target_data_wr) begin
+               if (data_out !== target_data_wr) begin
                     $error("%0t Data out is incorrect at negedge, EXP: %0d, ACT: %0d",$realtime, target_data_wr, data_out);
                     err_cnt = err_cnt + 1;               
                end else begin
@@ -108,7 +112,7 @@ begin
                data_in = target_data_wr + 1;
                @ (posedge clk) 
                #1;
-               if (data_out != target_data_wr) begin
+               if (data_out !== target_data_wr) begin
                     $error("%0t Data out is incorrect, should not be updated at posedge, EXP: %0d, ACT: %0d",$realtime, target_data_wr, data_out);
                     err_cnt = err_cnt + 1;               
                end
@@ -124,7 +128,7 @@ begin
                data_in = target_data_wr;
                @ (negedge clk) 
                #1;
-               if (data_out != target_data_wr) begin
+               if (data_out !== target_data_wr) begin
                     $error("%0t Data out is incorrect at negedge, EXP: %0d, ACT: %0d",$realtime, target_data_wr, data_out);
                     err_cnt = err_cnt + 1;               
                end else begin
@@ -135,7 +139,7 @@ begin
                data_in = target_data_wr;
                @ (posedge clk) 
                #1;
-               if (data_out != target_data_wr) begin
+               if (data_out !== target_data_wr) begin
                     $error("%0t Data out is incorrect at posedge, EXP: %0d, ACT: %0d",$realtime, target_data_wr, data_out);
                     err_cnt = err_cnt + 1;               
                end else begin
@@ -151,6 +155,53 @@ begin
 
 
 end
+endtask
+
+// Pin-level model: each edge updates only its enabled bits.
+task automatic masked_edge_test;
+    reg [DUT_DATA_WIDTH-1:0] expected;
+    integer trial, bit_index;
+    begin
+        expected = data_out;
+        for (trial = 0; trial < 100; trial = trial + 1) begin
+            @(negedge clk);
+            #2;
+            for (bit_index = 0; bit_index < DUT_DATA_WIDTH; bit_index = bit_index + 1) begin
+                data_in[bit_index] = $urandom_range(0, 1);
+                pos_edge_latch_en[bit_index] = $urandom_range(0, 1);
+            end
+            expected = (expected & ~pos_edge_latch_en) | (data_in & pos_edge_latch_en);
+            @(posedge clk);
+            #1;
+            if (data_out !== expected) $fatal(1, "Masked positive-edge mismatch");
+            #1;
+            for (bit_index = 0; bit_index < DUT_DATA_WIDTH; bit_index = bit_index + 1) begin
+                data_in[bit_index] = $urandom_range(0, 1);
+                neg_edge_latch_en[bit_index] = $urandom_range(0, 1);
+            end
+            expected = (expected & ~neg_edge_latch_en) | (data_in & neg_edge_latch_en);
+            @(negedge clk);
+            #1;
+            if (data_out !== expected) $fatal(1, "Masked negative-edge mismatch");
+            // Disable the next intervening edge before preparing another trial.
+            pos_edge_latch_en = 0;
+            neg_edge_latch_en = 0;
+        end
+        #1;
+        rst_n = 0;
+        #1;
+        if (data_out !== DUT_DATA_WIDTH'(DUT_RESET_VALUE))
+            $fatal(1, "Asynchronous reset mismatch");
+        @(negedge clk);
+        #2;
+        rst_n = 1;
+        repeat (2) begin
+            @(posedge clk);
+            #1;
+            if (data_out !== DUT_DATA_WIDTH'(DUT_RESET_VALUE))
+                $fatal(1, "Disabled output changed after reset");
+        end
+    end
 endtask
 
 initial begin
@@ -170,7 +221,10 @@ initial begin
     end
     #100;
     rst_n = 1'b1;
+    if (data_out !== DUT_DATA_WIDTH'(DUT_RESET_VALUE))
+        $fatal(1, "Initial reset mismatch");
     direct_test();
+    masked_edge_test();
     
     #1000;
     

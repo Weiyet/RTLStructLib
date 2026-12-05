@@ -95,3 +95,22 @@ additional cocotb seeds. Coverage includes rectangular arrays, short/partial K
 tiles, both skew modes, signed/unsigned arithmetic, accumulator wrap, input
 gaps, output stalls, consecutive jobs and reset recovery. Parameters are fixed
 at elaboration; larger M/N matrices require host-managed output tiling.
+
+## Functional gate-level simulation
+
+The SV bench supports `netlist_sim` through the shared Makefile. Configure
+the external SKY130 HD library as described in the
+[root guide](../README.md#sky130-synthesis-and-functional-gls), then run:
+
+```sh
+make -C Systolic_Array/tb/sv netlist_sim TECH=sky130 ARRAY_ROWS=2 ARRAY_COLS=3 K_DIM=3 SIGNED_MATH=0 INPUT_SKEW=0 DATA_WIDTH=4 WEIGHT_WIDTH=4 ACC_WIDTH=8 SEED=123
+```
+
+Validated with Yosys 0.9 and Icarus at the TT corner: the default 4x4x4 signed array, a 1x1x1 signed array, and a
+2x3x3 unsigned externally skewed array with 4-bit operands and an
+8-bit accumulator. All six SKY130 GLS runs passed with seeds 123 and 19.
+The matrix model checks arithmetic, partial K tiles, wrapping, input gaps,
+output backpressure, and reset recovery.
+Each configuration also passed RTL simulation with seed 123. Xilinx GLS
+was checked on a representative configuration. Forced GLS timeouts return
+nonzero status. These are functional checks without SDF or timing sign-off.

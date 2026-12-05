@@ -23,7 +23,11 @@ module tb #(
     localparam [DATA_WIDTH-1:0] MAX_VALUE = {DATA_WIDTH{1'b1}};
     localparam [INDEX_WIDTH-1:0] MAX_INDEX = {INDEX_WIDTH{1'b1}};
 
+`ifdef LIST_NETLIST
+    list DUT (
+`else
     list #(.DATA_WIDTH(DATA_WIDTH), .LENGTH(LENGTH), .SUM_METHOD(SUM_METHOD)) DUT (
+`endif
         .clk(clk), .rst(rst), .op_sel(op_sel), .op_en(op_en),
         .data_in(data_in), .index_in(index_in), .data_out(data_out),
         .op_done(op_done), .op_in_progress(op_in_progress), .op_error(op_error), .len(len)

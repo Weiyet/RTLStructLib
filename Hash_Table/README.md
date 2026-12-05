@@ -76,3 +76,18 @@ busy pulses, zero/wide keys, count width, bounded completion, reset abort,
 and seeded traffic. The full suite runs 18 real-RTL cases, four negative
 checks, four synthesis builds and four functional mapped-netlist simulations.
 Legacy VIP is separate from this verified standalone suite.
+
+## SKY130 functional gate-level simulation
+
+With the external HD library configured as described in the
+[root guide](../README.md#sky130-synthesis-and-functional-gls), run:
+
+```sh
+make -C Hash_Table/tb/sv netlist_sim TECH=sky130 TOTAL_INDEX=3 CHAINING_SIZE=3 KEY_WIDTH=17 SEED=123
+```
+
+Validated with Yosys 0.9 and Icarus at the TT corner: bucket/chain sizes
+1/1 and 8/4 with default 32-bit fields, plus 3/3 with 17-bit keys and
+32-bit values. All six GLS runs passed (seeds 123 and 19), using the
+existing associative scoreboard.
+These are functional cell-model checks without SDF timing annotation.

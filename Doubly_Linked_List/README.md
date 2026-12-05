@@ -80,3 +80,17 @@ transactions pass, including the same transactions on the mapped netlist.
 The shared regression records 31 real-RTL runs, four synthesis configurations
 and three mapped-netlist configurations for this module.
 
+## SKY130 functional gate-level simulation
+
+With the external HD library configured as described in the
+[root guide](../README.md#sky130-synthesis-and-functional-gls), run:
+
+```sh
+make -C Doubly_Linked_List/tb/sv netlist_sim TECH=sky130 MAX_NODE=5 DATA_WIDTH=17 SEED=123
+```
+
+Validated with Yosys 0.9 and Icarus at the TT corner: capacities 1 and 8
+with 8-bit data, plus capacity 5 with 17-bit data. All six GLS runs passed
+(seeds 123 and 19) using the shared independent list model, including
+NULL endpoints, node reuse, traversal, and reset-abort checks.
+These are functional cell-model checks without SDF timing annotation.

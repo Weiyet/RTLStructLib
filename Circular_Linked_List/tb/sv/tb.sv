@@ -22,7 +22,11 @@ module tb #(
     integer count = 0, transactions = 0;
     string test_name;
 
+`ifdef CIRCULAR_LINKED_LIST_NETLIST
+    circular_linked_list DUT (
+`else
     circular_linked_list #(.DATA_WIDTH(DATA_WIDTH), .MAX_NODE(MAX_NODE)) DUT (
+`endif
         .clk(clk), .rst(rst), .data_in(data_in), .addr_in(addr_in), .op(op),
         .op_start(op_start), .op_done(op_done), .data_out(data_out),
         .pre_node_addr(pre_node_addr), .next_node_addr(next_node_addr),

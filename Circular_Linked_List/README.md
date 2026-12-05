@@ -120,4 +120,21 @@ Validated on 2026-10-14 with Icarus Verilog 11.0, cocotb 1.8.1, and Yosys 0.9:
 The regression runs two simulators concurrently and allows 180 host seconds
 per run (`RTL_RUN_TIMEOUT` overrides this). The independent per-operation
 simulation-cycle bound remains enforced. Memories map to registers in this
-synthesis flow; gate-level simulation and routed timing are not measured.
+synthesis flow; routed timing is not measured.
+
+## Functional gate-level simulation
+
+The SV bench supports `netlist_sim` through the shared Makefile. Configure
+the external SKY130 HD library as described in the
+[root guide](../README.md#sky130-synthesis-and-functional-gls), then run:
+
+```sh
+make -C Circular_Linked_List/tb/sv netlist_sim TECH=sky130 MAX_NODE=5 DATA_WIDTH=17 SEED=123
+```
+
+Validated with Yosys 0.9 and Icarus at the TT corner: capacities 1 and 8 with 8-bit data, and capacity 5 with 17-bit data.
+All six SKY130 GLS runs passed with seeds 123 and 19, using the same
+ordered-address model as RTL simulation.
+Each configuration also passed RTL simulation with seed 123. Xilinx GLS
+was checked on a representative configuration. Forced GLS timeouts return
+nonzero status. These are functional checks without SDF or timing sign-off.

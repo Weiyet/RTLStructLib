@@ -112,3 +112,18 @@ SV UVM supports actual simulation with Verilator 5.054+ using the shared
 `Utils/vip/Makefile`. See its README for the DPI-enabled UVM dependency, then
 run `make -C Priority_Queue/vip/uvm sim`. The `lint` target remains available
 for compilation checks without simulation.
+
+## SKY130 functional gate-level simulation
+
+With the external HD library configured as described in the
+[root guide](../README.md#sky130-synthesis-and-functional-gls), run:
+
+```sh
+make -C Priority_Queue/tb/sv netlist_sim TECH=sky130 DEPTH=5 MIN_FIRST=0 DATA_WIDTH=40 PRIORITY_WIDTH=40 SEED=123
+```
+
+Validated with Yosys 0.9 and Icarus at the TT corner: depths 1 and 16
+with default widths/minimum-first ordering, plus depth 5 with 40-bit data
+and priorities in maximum-first mode. All six GLS runs passed (seeds
+123 and 19), using the existing multiset scoreboard.
+These are functional cell-model checks without SDF timing annotation.

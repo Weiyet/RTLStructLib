@@ -142,7 +142,8 @@ writes `sim_build/<TOPLEVEL>.fst`. Override `SIM_BUILD` to isolate builds,
 or run `make clean` before changing elaboration parameters. SV synthesis
 also writes under `SIM_BUILD`; `NETLIST` and `SYNTH_LOG` can override those paths.
 `netlist_sim` is supported by FIFO, LIFO, Table, Hash Table, Priority Queue,
-Bitmap Free List, Singly Linked List and Doubly Linked List. Unsupported benches fail explicitly;
+Bitmap Free List, Singly/Doubly/Circular Linked List, List, Dual Edge FF,
+and Systolic Array. Unsupported benches fail explicitly;
 the old automatic Xilinx library downloads have been removed.
 
 The default Python target, `check`, validates cocotb XML and rejects failed,
@@ -154,7 +155,7 @@ not make those VIP suites functionally verified. Use their standalone TBs.
 
 The shared SV TB rules support `TECH=xilinx` (default) and `TECH=sky130`.
 SKY130 maps to the **sky130_fd_sc_hd** standard-cell library using Yosys
-`dfflibmap` and `abc -liberty`, followed by tie-cell mapping and checks for
+hierarchy flattening, `dfflibmap` and `abc -liberty`, followed by tie-cell mapping and checks for
 unmapped internal cells. RAM arrays use generic synthesis mapping to registers
 and logic; SRAM macros are not integrated.
 
@@ -196,13 +197,44 @@ at the pinned revision in that link, with its HD TT Liberty and
 `primitives.v`/`sky130_fd_sc_hd.v` models. Keep PDKs and local validation
 artifacts outside tracked source directories.
 
-Validated with Yosys 0.9 and Icarus: 14 SKY130 GLS runs (seeds 123/19)
-cover Bitmap Free List capacities 1/5/33, synchronous FIFO depth 3,
-asynchronous FIFO depth 4, LIFO depth 3, and Table size 4. Four Xilinx GLS
-regressions and the default RTL simulation also passed. Missing Liberty,
-missing models, unsupported technology, missing reused netlist, and watchdog
-checks each failed as expected. Other modules/corners are not yet validated
-for this SKY130 flow.
+Validated with Yosys 0.9 and Icarus at the HD TT corner: **62 SKY130 GLS
+runs across 31 synthesis configurations**, each with seeds 123 and 19.
+Parameters omitted below use the block's SV TB Makefile defaults.
+
+| Block | Validated configurations |
+|---|---|
+| Bitmap Free List | `CAPACITY=1/5/33` |
+| FIFO | `DEPTH=3 ASYNC=0`; `DEPTH=4 ASYNC=1` |
+| LIFO | `DEPTH=3` |
+| Table | `TABLE_SIZE=4` |
+| Priority Queue | `DEPTH=1/16`; `DEPTH=5 MIN_FIRST=0 DATA_WIDTH=40 PRIORITY_WIDTH=40` |
+| Hash Table | `TOTAL_INDEX=1 CHAINING_SIZE=1`; `TOTAL_INDEX=3 CHAINING_SIZE=3 KEY_WIDTH=17`; defaults (8 buckets, 4 slots) |
+| Singly and Doubly Linked List (each) | `MAX_NODE=1/8`; `MAX_NODE=5 DATA_WIDTH=17` |
+| Circular Linked List | `MAX_NODE=1/8`; `MAX_NODE=5 DATA_WIDTH=17` |
+| List | defaults; `LENGTH=5 SUM_METHOD=1`; `LENGTH=1 SUM_METHOD=2`; `LENGTH=5 SUM_METHOD=2 DATA_WIDTH=17` |
+| Dual Edge FF | `DATA_WIDTH=1 RESET_VALUE=1`; `DATA_WIDTH=8 RESET_VALUE=165` |
+| Systolic Array | defaults; `ARRAY_ROWS=1 ARRAY_COLS=1 K_DIM=1`; `ARRAY_ROWS=2 ARRAY_COLS=3 K_DIM=3 DATA_WIDTH=4 WEIGHT_WIDTH=4 ACC_WIDTH=8 SIGNED_MATH=0 INPUT_SKEW=0` |
+
+The earlier extension added 24 passing GLS runs across Priority Queue, Hash
+Table, and both linear linked lists, checking 33,022 transactions with their
+existing independent scoreboards. Each configuration is synthesized once;
+the second seed reuses that exact netlist with `SKIP_SYNTH=1`. See the block
+READMEs for example commands. All mapped designs pass the shared synthesis
+checks for latches and unmapped internal cells.
+
+The earlier four Xilinx GLS regressions and default Bitmap Free List RTL
+simulation also passed. Missing Liberty, missing models, unsupported
+technology, missing reused netlist, and watchdog checks each failed as
+expected. Other configurations/corners are not yet validated for this flow.
+
+The latest verification batch adds 24 SKY130 GLS runs across 12 configurations
+of Circular Linked List, List, Dual Edge FF, and Systolic Array, plus 12 RTL
+baselines. Their block READMEs record the exact parameters. Four Xilinx GLS
+checks and four existing-block SKY130 regressions passed. Four forced GLS
+timeouts and a deliberately faulty dual-edge enable connection were rejected.
+Dual Edge FF also passed a SKY130 run using its legacy parameter aliases;
+nonzero reset on the installed Yosys 0.9 Xilinx flow has a mapping-file defect
+(documented in [Dual Edge FF](Dual_Edge_FF/README.md#build-and-functional-gate-level-simulation)).
 
 ### Integration Changes Since v1.2
 
