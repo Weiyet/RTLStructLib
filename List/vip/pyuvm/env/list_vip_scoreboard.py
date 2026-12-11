@@ -1,197 +1,76 @@
-"""
-List VIP Scoreboard
-Create Date: 01/05/2026
-
-Scoreboard for List VIP - self-checking component with list model
-"""
-
-from pyuvm import *
-from ..common.list_vip_seq_item import ListVipSeqItem
-from ..common.list_vip_types import ListOp
-from ..common.list_vip_config import ListVipConfig
+"""Independent ordered-value model with pin-based command/completion tracking."""
+from collections import Counter
+from pyuvm import ConfigDB, uvm_subscriber
 
 
-class ListVipScoreboard(uvm_scoreboard):
-    """Scoreboard for List VIP with reference model"""
-
-    def __init__(self, name, parent):
-        super().__init__(name, parent)
-        self.imp = uvm_analysis_export("imp", self)
-        self.cfg = None
-        self.list_model = []  # Python list as reference model
-        self.error_count = 0
-        self.insert_count = 0
-        self.delete_count = 0
-        self.read_count = 0
-        self.search_count = 0
-        self.sort_count = 0
-        self.sum_count = 0
-
+class ListVipScoreboard(uvm_subscriber):
     def build_phase(self):
-        super().build_phase()
         self.cfg = ConfigDB().get(self, "", "list_vip_cfg")
-        if self.cfg is None:
-            self.logger.error("No config object found")
+        self.values = []
+        self.pending = None
+        self.accepted = self.completed = self.aborted = self.reset_seen = 0
+        self.coverage = Counter()
 
-    def connect_phase(self):
-        super().connect_phase()
-        self.imp.connect(self)
-
-    def write(self, item):
-        """Analysis write method - called by monitor"""
-        if item.op == ListOp.READ:
-            self.check_read(item)
-        elif item.op == ListOp.INSERT:
-            self.check_insert(item)
-        elif item.op == ListOp.DELETE:
-            self.check_delete(item)
-        elif item.op == ListOp.FIND_1ST:
-            self.check_find_1st(item)
-        elif item.op == ListOp.FIND_ALL:
-            self.check_find_all(item)
-        elif item.op == ListOp.SUM:
-            self.check_sum(item)
-        elif item.op == ListOp.SORT_ASC:
-            self.check_sort_asc(item)
-        elif item.op == ListOp.SORT_DES:
-            self.check_sort_des(item)
-
-        # Check length
-        if item.current_len != len(self.list_model):
-            self.logger.error(f"Length mismatch! Expected={len(self.list_model)} Actual={item.current_len}")
-            self.error_count += 1
-
-    def check_read(self, item):
-        """Check READ operation"""
-        self.read_count += 1
-
-        if item.index >= len(self.list_model):
-            # Out of bounds read
-            if not item.op_error:
-                self.logger.error(f"READ[{item.index}]: Should error (out of bounds) but didn't")
-                self.error_count += 1
+    def write(self, sample):
+        pre, post = sample
+        if pre["rst"]:
+            self.aborted += int(self.pending is not None)
+            self.pending = None
+            self.values.clear()
+            self.reset_seen += 1
+            assert all(value == 0 for value in post.values()), "List reset mismatch"
+            return
+        if pre["op_en"] and not pre["op_done"] and not pre["op_in_progress"]:
+            assert self.pending is None, "Overlapping List commands"
+            op, index, value = pre["op_sel"], pre["index_in"], pre["data_in"]
+            matches = [i for i, stored in enumerate(self.values) if stored == value]
+            error = ((op in (0, 7) and index >= len(self.values)) or
+                     (op == 1 and len(self.values) == self.cfg.LENGTH) or
+                     (op in (2, 3) and not matches))
+            self.pending = dict(op=op, index=index, value=value, matches=matches,
+                                error=int(error), seen=[], age=0)
+            self.accepted += 1
+        p = self.pending
+        if p is None:
+            assert not post["op_done"] and not post["op_in_progress"] and not post["op_error"], "Unsolicited List response"
         else:
-            # Valid read
-            if item.op_error:
-                self.logger.error(f"READ[{item.index}]: Should not error")
-                self.error_count += 1
-            if item.result_data != self.list_model[item.index]:
-                self.logger.error(f"READ[{item.index}]: Data mismatch! Expected=0x{self.list_model[item.index]:x} Actual=0x{item.result_data:x}")
-                self.error_count += 1
+            p["age"] += 1
+            assert p["age"] <= self.cfg.timeout_cycles, "List VIP operation timed out"
+            if post["op_done"] and post["op_in_progress"]:
+                assert p["op"] == 2 and not post["op_error"], "Invalid intermediate completion"
+                p["seen"].append(post["data_out"])
+                assert p["seen"] == p["matches"][:len(p["seen"])], "List search stream mismatch"
+            elif post["op_done"]:
+                assert post["op_error"] == p["error"], "List error mismatch"
+                op, index = p["op"], p["index"]
+                if op == 2:
+                    assert p["seen"] == p["matches"], "List search stream mismatch"
+                if not p["error"]:
+                    if op == 0:
+                        assert post["data_out"] == self.values[index], "List read mismatch"
+                    elif op == 1:
+                        self.values.insert(min(index, len(self.values)), p["value"])
+                    elif op == 3:
+                        assert post["data_out"] == p["matches"][0], "List first-match mismatch"
+                    elif op == 4:
+                        assert post["data_out"] == sum(self.values), "List sum mismatch"
+                    elif op in (5, 6):
+                        self.values.sort(reverse=op == 6)
+                    elif op == 7:
+                        del self.values[index]
+                self.completed += 1
+                self.coverage[op] += 1
+                self.pending = None
             else:
-                self.logger.info(f"READ[{item.index}]: data=0x{item.result_data:x} MATCH")
+                assert not post["op_error"], "Error without completion"
+                assert post["op_in_progress"], "Command disappeared before completion"
+        assert post["len"] == len(self.values), "List length mismatch"
 
-    def check_insert(self, item):
-        """Check INSERT operation"""
-        self.insert_count += 1
-
-        if len(self.list_model) >= self.cfg.LENGTH:
-            # List full
-            if not item.op_error:
-                self.logger.error("INSERT: Should error (list full) but didn't")
-                self.error_count += 1
-        else:
-            # Valid insert
-            if item.op_error:
-                self.logger.error("INSERT: Should not error")
-                self.error_count += 1
-
-            if item.index >= len(self.list_model):
-                # Append at end
-                self.list_model.append(item.data)
-            else:
-                # Insert at index
-                self.list_model.insert(item.index, item.data)
-            self.logger.info(f"INSERT[{item.index}]: data=0x{item.data:x} len={len(self.list_model)}")
-
-    def check_delete(self, item):
-        """Check DELETE operation"""
-        self.delete_count += 1
-
-        if item.index >= len(self.list_model):
-            # Out of bounds delete
-            if not item.op_error:
-                self.logger.error(f"DELETE[{item.index}]: Should error (out of bounds) but didn't")
-                self.error_count += 1
-        else:
-            # Valid delete
-            if item.op_error:
-                self.logger.error(f"DELETE[{item.index}]: Should not error")
-                self.error_count += 1
-            del self.list_model[item.index]
-            self.logger.info(f"DELETE[{item.index}]: len={len(self.list_model)}")
-
-    def check_find_1st(self, item):
-        """Check FIND_1ST operation"""
-        self.search_count += 1
-
-        # Search for first occurrence
-        found_idx = -1
-        for i, val in enumerate(self.list_model):
-            if val == item.data:
-                found_idx = i
-                break
-
-        if found_idx == -1:
-            # Not found
-            if not item.op_error:
-                self.logger.error(f"FIND_1ST(0x{item.data:x}): Should error (not found) but didn't")
-                self.error_count += 1
-        else:
-            # Found
-            if item.op_error:
-                self.logger.error(f"FIND_1ST(0x{item.data:x}): Should not error")
-                self.error_count += 1
-            if item.result_data != found_idx:
-                self.logger.error(f"FIND_1ST(0x{item.data:x}): Index mismatch! Expected={found_idx} Actual={item.result_data}")
-                self.error_count += 1
-            else:
-                self.logger.info(f"FIND_1ST(0x{item.data:x}): index={found_idx} MATCH")
-
-    def check_find_all(self, item):
-        """Check FIND_ALL operation (simplified)"""
-        self.search_count += 1
-        self.logger.info(f"FIND_ALL(0x{item.data:x}): Completed")
-
-    def check_sum(self, item):
-        """Check SUM operation"""
-        self.sum_count += 1
-
-        expected_sum = sum(self.list_model)
-
-        if item.result_data != expected_sum:
-            self.logger.error(f"SUM: Mismatch! Expected={expected_sum} Actual={item.result_data}")
-            self.error_count += 1
-        else:
-            self.logger.info(f"SUM: result={expected_sum} MATCH")
-
-    def check_sort_asc(self, item):
-        """Check SORT_ASC operation"""
-        self.sort_count += 1
-        self.list_model.sort()
-        self.logger.info("SORT_ASC: Updated model")
-
-    def check_sort_des(self, item):
-        """Check SORT_DES operation"""
-        self.sort_count += 1
-        self.list_model.sort(reverse=True)
-        self.logger.info("SORT_DES: Updated model")
+    def check_phase(self):
+        assert self.reset_seen and self.completed > 0, "No verified List traffic"
+        assert self.pending is None, "Unfinished List command"
+        assert self.accepted == self.completed + self.aborted
 
     def report_phase(self):
-        """Report statistics"""
-        super().report_phase()
-        self.logger.info("=" * 50)
-        self.logger.info(f"Insert Count: {self.insert_count}")
-        self.logger.info(f"Delete Count: {self.delete_count}")
-        self.logger.info(f"Read Count: {self.read_count}")
-        self.logger.info(f"Search Count: {self.search_count}")
-        self.logger.info(f"Sort Count: {self.sort_count}")
-        self.logger.info(f"Sum Count: {self.sum_count}")
-        self.logger.info(f"Error Count: {self.error_count}")
-        self.logger.info(f"Final List Size: {len(self.list_model)}")
-        self.logger.info("=" * 50)
-
-        if self.error_count > 0:
-            self.logger.error(f"Test FAILED with {self.error_count} errors")
-        else:
-            self.logger.info("Test PASSED - No errors detected")
+        self.logger.info("LIST VIP PASSED: %d completed, %d aborted; operations=%s",
+                         self.completed, self.aborted, dict(self.coverage))

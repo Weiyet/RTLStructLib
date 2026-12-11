@@ -1,271 +1,69 @@
-# FIFO (Queue) pyUVM VIP (Verification IP) User Guide
+# FIFO pyUVM VIP
 
-This legacy VIP currently fails during Python imports. Its Makefile uses
-`../../../Utils/vip/pyuvm/Makefile`; use `../../tb/` for standalone RTL verification.
+## Running
 
-## 📁 Directory Structure
+Use Linux/WSL, Icarus Verilog, GNU Make, and the pinned Python dependencies:
 
-```
-pyuvm/
-├── README.md                                  [User guide and documentation]
-├── common/                                    [Core VIP source files]
-│   ├── __init__.py
-│   ├── fifo_vip_types.py                     [Enums and types]
-│   ├── fifo_vip_config.py                    [Configuration class]
-│   └── fifo_vip_seq_item.py                  [Transaction definitions]
-├── agent/                                     [Agent layer components]
-│   ├── __init__.py
-│   ├── fifo_vip_driver.py                    [Driver implementation]
-│   ├── fifo_vip_monitor.py                   [Monitor implementation]
-│   ├── fifo_vip_sequencer.py                 [Sequencer]
-│   └── fifo_vip_agent.py                     [Agent wrapper]
-├── env/                                       [Environment layer]
-│   ├── __init__.py
-│   ├── fifo_vip_env.py                       [Environment]
-│   └── fifo_vip_scoreboard.py                [Checking components]
-├── sequences/                                 [Test sequences]
-│   ├── __init__.py
-│   ├── fifo_vip_base_seq.py                  [Base sequence]
-│   ├── fifo_vip_write_req_seq.py             [Write sequences]
-│   └── fifo_vip_read_req_seq.py              [Read sequences]
-├── tests/                                     [Test classes]
-│   ├── __init__.py
-│   ├── fifo_vip_base_test.py                 [Base test]
-│   └── fifo_vip_simple_test.py               [Simple & random tests]
-└── tb_fifo.py                                 [Testbench top with cocotb]
+```sh
+python3 -m pip install -r FIFO/vip/pyuvm/requirements.txt
+make -C FIFO/vip/pyuvm
+make -C FIFO/vip/pyuvm ASYNC=0 DEPTH=3 DATA_WIDTH=40 RD_BUFFER=0 SEED=19
 ```
 
-## 🚀 Quick Start
+The Makefile includes `../../../Utils/vip/pyuvm/Makefile`. Its default `check`
+target runs real RTL and rejects failed, skipped, or empty cocotb XML results.
+Use a clean or distinct `SIM_BUILD` when changing RTL parameters. `WAVES=1`
+enables waveforms. `TB_TIMEOUT_CYCLES` bounds each test (default 100000).
+`WR_PERIOD` and `RD_PERIOD` environment variables select clock periods in ns
+(default 10/14, minimum 4); synchronous mode drives both ports with one clock.
 
-**Step 1:** Install dependencies
-```bash
-pip install pyuvm cocotb
-```
+`TESTCASE` selects `fifo_simple_test`, `fifo_random_test`, `fifo_reset_test`,
+or `fifo_passive_test`. Without it, all four tests run actual pyUVM phases,
+sequences, agents, and scoreboards; there are no timer-only placeholder tests.
 
-**Step 2:** Update configuration in your test:
-```python
-from common.fifo_vip_config import FifoVipConfig
+## Components and integration
 
-# Create config
-cfg = FifoVipConfig("cfg")
-cfg.DEPTH = 16
-cfg.DATA_WIDTH = 8
-cfg.ASYNC = 1
-cfg.RD_BUFFER = 1
-ConfigDB().set(None, "*", "fifo_vip_cfg", cfg)
-```
+Import through `FIFO.vip.pyuvm` with the repository root on `PYTHONPATH`.
+Create `FifoVipConfig.from_dut(dut, seed=123)`, set `fifo_vip_cfg` in
+`ConfigDB`, and instantiate `FifoVipEnv`. The test entry point demonstrates
+clock/reset ownership and `run_test(..., keep_singletons=True)`.
 
-**Step 3:** Create and run test:
-```python
-from tests.fifo_vip_simple_test import SimpleTest
+Write/read agents have separate sequencers. Set their configuration modes to
+`FifoAgentMode.MONITOR_ONLY` for passive observation; passive agents create
+no driver or sequencer. The standalone passive test supplies external traffic.
+Each write sequence takes the config explicitly to generate full-width data.
+The legacy `SLAVE` mode is unsupported and rejected.
 
-# In your cocotb test
-await uvm_root().run_test("SimpleTest")
-```
+Drivers assert enables before the sampling edge and remove them before the
+next transfer. Monitors determine acceptance from pre-edge pins, sampling
+registered read data after RTL updates and combinational data before the edge.
+Two analysis subscribers feed an independent queue model. Reset discards the
+model contents. Mismatches raise assertions, and `check_phase` requires both
+verified writes and reads and a fully drained model. The standalone suite uses
+both agents and enables the scoreboard; disabled scoreboards do not validate data.
 
-## 🚀 Available Sequences
+## Verification
 
-**Write Sequence:**
-```python
-from sequences.fifo_vip_write_req_seq import FifoVipWriteReqSeq
+The tests cover overflow/underflow rejection, repeated fill/drain and wrap,
+concurrent traffic, reset while occupied, both output modes, and passive agents.
+Validated with Icarus 11.0, cocotb 1.8.1, and pyuvm 3.0.0: **64/64 tests**
+passed (four scenarios, eight configurations, seeds 123/19).
 
-wr_seq = FifoVipWriteReqSeq("wr_seq")
-wr_seq.num_writes = 10
-await wr_seq.start(env.get_wr_sequencer())
-```
+| ASYNC | DEPTH | DATA_WIDTH | RD_BUFFER | Write/read clock periods (ns) |
+|---:|---:|---:|---:|---|
+| 0 | 1 | 1 | 0 | 10/10 |
+| 0 | 1 | 8 | 1 | 10/10 |
+| 0 | 3 | 40 | 0 | 10/10 |
+| 0 | 5 | 17 | 1 | 10/10 |
+| 1 | 2 | 8 | 0 | 10/14 |
+| 1 | 4 | 8 | 1 | 14/10 |
+| 1 | 8 | 40 | 0 | 10/10 |
+| 1 | 16 | 8 | 1 | 10/14 |
 
-**Read Sequence:**
-```python
-from sequences.fifo_vip_read_req_seq import FifoVipReadReqSeq
+Four negative checks also passed: no verified traffic, deliberately corrupted
+RTL read data, watchdog timeout, and an unknown test selector all returned
+nonzero status. Both single-entry output modes were rechecked after the final
+driver response update.
 
-rd_seq = FifoVipReadReqSeq("rd_seq")
-rd_seq.num_reads = 10
-await rd_seq.start(env.get_rd_sequencer())
-```
-
-## 🧪 Running Tests
-
-### Quick Start 
-
-```bash
-cd FIFO/vip/pyuvm
-
-# Run all tests with Icarus Verilog
-make
-
-# Enable waveforms
-make WAVES=1
-
-# Run specific test
-make TESTCASE=fifo_simple_test
-
-# View waveforms
-gtkwave sim_build/fifo.fst
-
-# Clean build files
-make clean
-```
-
-### Available Make Targets
-
-| Command | Description |
-|---------|-------------|
-| `make` | Run all tests with Icarus Verilog, waves disabled by default |
-| `make WAVES=1` | Enable waveform generation |
-| `make TESTCASE=<name>` | Run specific test only |
-| `make clean` | Clean build files |
-| `make help` | Show help message |
-
-### DUT Parameters
-
-Override the local Makefile defaults on the command line:
-```bash
-make DEPTH=16 DATA_WIDTH=8 ASYNC=1 RD_BUFFER=1
-```
-
-**Note:** Run `make clean` before changing parameters!
-
-## 📋 FIFO Operations
-
-The VIP supports 3 operation types:
-
-| Operation | Description | Agent Type |
-|-----------|-------------|------------|
-| **WRITE** | Write data to FIFO | Write Agent |
-| **READ** | Read data from FIFO | Read Agent |
-| **IDLE** | No operation | Either |
-
-## ✅ Self-Checking Features
-
-The scoreboard automatically verifies:
-- ✅ Data integrity through FIFO (FIFO order)
-- ✅ Write when full behavior
-- ✅ Read when empty behavior
-- ✅ FIFO flag correctness (full/empty)
-- ✅ Transaction success/failure
-
-## 🔧 Key Features
-
-1. **Dual-Agent Architecture**: Separate write and read agents for async FIFO
-2. **Python-Based**: Easy to extend and modify
-3. **Cocotb Integration**: Works with cocotb simulator interface
-4. **Self-Checking**: Automatic scoreboard verification
-5. **Configurable**: Supports different FIFO parameters
-
-## 📊 Comparison: SystemVerilog UVM vs pyUVM
-
-| Aspect | SV UVM | pyUVM |
-|--------|--------|-------|
-| **Language** | SystemVerilog | Python |
-| **Syntax** | Complex macros | Clean Python |
-| **Debug** | Waveforms + logs | Print statements + logs |
-| **Extensibility** | Limited | High (Python ecosystem) |
-| **Learning Curve** | Steep | Moderate |
-| **Performance** | Faster | Slightly slower |
-
-## 🚨 Common Issues & Solutions
-
-### Issue: Import errors
-**Solution:** Make sure all `__init__.py` files are present and pyUVM is installed:
-```bash
-pip install pyuvm
-```
-
-### Issue: DUT signals not found
-**Solution:** Check that signal names match your RTL:
-```python
-# In driver.py
-self.dut.wr_en.value = 1  # Make sure 'wr_en' matches RTL port name
-```
-
-### Issue: Cocotb not finding testbench
-**Solution:** Ensure MODULE variable in Makefile points to correct Python file:
-```makefile
-MODULE = tb_fifo  # Without .py extension
-```
-
-## 📚 Example Test
-
-```python
-import cocotb
-from cocotb.clock import Clock
-from cocotb.triggers import Timer
-from pyuvm import *
-from tests.fifo_vip_simple_test import SimpleTest
-
-@cocotb.test()
-async def my_fifo_test(dut):
-    # Start clocks
-    cocotb.start_soon(Clock(dut.wr_clk, 10, units="ns").start())
-    cocotb.start_soon(Clock(dut.rd_clk, 10, units="ns").start())
-
-    # Reset
-    dut.rst.value = 1
-    await Timer(50, units="ns")
-    dut.rst.value = 0
-    await Timer(10, units="ns")
-
-    # Run UVM test
-    await uvm_root().run_test("SimpleTest")
-```
-
-## 🎯 Key Characteristics
-
-- **Pythonic UVM**: UVM methodology in Python
-- **Async/Await**: Uses Python coroutines for concurrency
-- **Cocotb-Based**: Leverages cocotb for RTL interaction
-- **Modular**: Easy to reuse components
-- **Extensible**: Add new sequences and tests easily
-
-## 📈 Architecture
-
-```
-Test (SimpleTest)
-  └── Environment (FifoVipEnv)
-      ├── Write Agent (FifoVipAgent)
-      │   ├── Driver (FifoVipDriver)
-      │   ├── Monitor (FifoVipMonitor)
-      │   └── Sequencer (FifoVipSequencer)
-      ├── Read Agent (FifoVipAgent)
-      │   ├── Driver (FifoVipDriver)
-      │   ├── Monitor (FifoVipMonitor)
-      │   └── Sequencer (FifoVipSequencer)
-      └── Scoreboard (FifoVipScoreboard)
-```
-
-## 🔍 Python vs SystemVerilog UVM Mapping
-
-| SystemVerilog | Python/pyUVM |
-|---------------|--------------|
-| `uvm_config_db::set()` | `ConfigDB().set()` |
-| `uvm_config_db::get()` | `ConfigDB().get()` |
-| `` `uvm_component_utils()`` | Inherit from `uvm_component` |
-| `task run_phase()` | `async def run_phase()` |
-| `@(posedge clk)` | `await RisingEdge(dut.clk)` |
-| `#100ns` | `await Timer(100, units="ns")` |
-| `start_item()` | `await self.start_item()` |
-
-## 💡 Advantages of pyUVM
-
-1. **Easier Debugging**: Python print() and pdb debugger
-2. **Rich Ecosystem**: Use NumPy, Pandas for analysis
-3. **Rapid Development**: Faster iteration cycle
-4. **Better Readability**: Clean Python syntax
-5. **Cross-Platform**: Works on Linux, Windows, Mac
-
-## 🚧 Limitations
-
-1. **Performance**: Slightly slower than SystemVerilog
-2. **Tool Support**: Fewer commercial tools support Python UVM
-3. **Community**: Smaller than SystemVerilog UVM community
-4. **Coverage**: Functional coverage less mature
-
-## 🔗 Resources
-
-- pyUVM Documentation: https://pyuvm.github.io/pyuvm/
-- Cocotb Documentation: https://docs.cocotb.org/
-- SystemVerilog UVM Reference: https://www.accellera.org/downloads/standards/uvm
-
-**Happy Verifying with Python! 🐍🚀**
-
-*This pyUVM VIP demonstrates modern verification using Python and UVM methodology.*
+Build products, logs, and regression runners remain ignored under `sim_build/`.
+These simulations check digital behavior, not metastability or physical CDC timing.

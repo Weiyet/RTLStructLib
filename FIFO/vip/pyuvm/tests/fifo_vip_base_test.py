@@ -1,44 +1,51 @@
-"""
-FIFO VIP Base Test
-Create Date: 01/05/2026
-"""
-
-from pyuvm import *
 import cocotb
-from cocotb.triggers import Timer
-from ..common.fifo_vip_config import FifoVipConfig
+from cocotb.triggers import Timer, FallingEdge
+from pyuvm import ConfigDB, uvm_test
 from ..env.fifo_vip_env import FifoVipEnv
+from ..sequences.fifo_vip_write_req_seq import FifoVipWriteReqSeq
+from ..sequences.fifo_vip_read_req_seq import FifoVipReadReqSeq
 
 
 class BaseTest(uvm_test):
-    """Base test for FIFO VIP"""
-
-    def __init__(self, name, parent):
-        super().__init__(name, parent)
-        self.env = None
-        self.cfg = None
-
     def build_phase(self):
-        super().build_phase()
-
-        # Create config
-        self.cfg = FifoVipConfig("cfg")
-        self.cfg.DEPTH = 16
-        self.cfg.DATA_WIDTH = 8
-        self.cfg.ASYNC = 1
-        self.cfg.RD_BUFFER = 1
-        self.cfg.has_wr_agent = True
-        self.cfg.has_rd_agent = True
-        self.cfg.enable_scoreboard = True
-
-        # Set config in database
-        ConfigDB().set(None, "*", "fifo_vip_cfg", self.cfg)
-
-        # Create environment
+        self.cfg = ConfigDB().get(self, "", "fifo_vip_cfg")
         self.env = FifoVipEnv("env", self)
 
-    def end_of_elaboration_phase(self):
-        super().end_of_elaboration_phase()
-        self.logger.info("Test build complete")
-        if self.cfg:
-            self.cfg.print_config()
+    async def settle(self):
+        await Timer(10 * max(self.cfg.wr_period, self.cfg.rd_period), units="ns")
+
+    async def reset(self):
+        d = self.cfg.dut
+        d.wr_en.value = d.rd_en.value = 0
+        d.rst.value = 1
+        await self.settle()
+        await FallingEdge(d.wr_clk)
+        d.rst.value = 0
+        await self.settle()
+        assert int(d.fifo_empty.value) == 1 and int(d.fifo_full.value) == 0
+
+    async def writes(self, count):
+        seq = FifoVipWriteReqSeq("writes", self.cfg)
+        seq.num_writes = count
+        await seq.start(self.env.get_wr_sequencer())
+
+    async def reads(self, count):
+        seq = FifoVipReadReqSeq("reads")
+        seq.num_reads = count
+        await seq.start(self.env.get_rd_sequencer())
+
+    async def drain(self):
+        await self.settle()
+        await self.reads(self.cfg.DEPTH + 4)
+        await self.settle()
+        assert int(self.cfg.dut.fifo_empty.value) == 1
+        assert not self.env.sb.fifo_model, "Drain failed"
+
+    async def boundary(self):
+        await self.reads(3)
+        await self.writes(self.cfg.DEPTH + 3)
+        await self.settle()
+        assert int(self.cfg.dut.fifo_full.value) == 1
+        assert len(self.env.sb.fifo_model) == self.cfg.DEPTH
+        await self.drain()
+        assert self.env.sb.rejected_writes and self.env.sb.rejected_reads

@@ -1,5 +1,5 @@
 TOPLEVEL = table_top
-MODULE = tb_table
+MODULE = Table.vip.pyuvm.tb_table
 RTL_SOURCES ?= $(abspath ../../src/table.sv)
 TABLE_SIZE ?= 32
 DATA_WIDTH ?= 8

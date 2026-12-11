@@ -1,5 +1,5 @@
 TOPLEVEL = hash_table
-MODULE = tb_ht
+MODULE = Hash_Table.vip.pyuvm.tb_ht
 RTL_SOURCES ?= $(abspath ../../src/hash_table.sv)
 KEY_WIDTH ?= 32
 VALUE_WIDTH ?= 32

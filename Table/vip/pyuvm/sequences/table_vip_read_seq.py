@@ -13,6 +13,6 @@ class TableVipReadSeq(TableVipBaseSeq):
             item = TableVipSeqItem(f"read_item_{i}")
             item.cfg = self.cfg
             item.op = TableOp.READ
-            item.randomize()
+            item.randomize(TableOp.READ)
             await self.start_item(item)
             await self.finish_item(item)

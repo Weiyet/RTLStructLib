@@ -1,83 +1,62 @@
-"""
-FIFO VIP Simple Test
-Create Date: 01/05/2026
-"""
-
-from pyuvm import *
 import cocotb
-from cocotb.triggers import Timer
 from .fifo_vip_base_test import BaseTest
-from ..sequences.fifo_vip_write_req_seq import FifoVipWriteReqSeq
-from ..sequences.fifo_vip_read_req_seq import FifoVipReadReqSeq
+from ..agent.fifo_vip_driver import drive_item
+from ..common.fifo_vip_seq_item import FifoVipSeqItem
+from ..common.fifo_vip_types import FifoOp
 
 
 class SimpleTest(BaseTest):
-    """Simple test for FIFO VIP"""
-
-    def __init__(self, name, parent):
-        super().__init__(name, parent)
-
     async def run_phase(self):
-        """Run phase - execute test"""
         self.raise_objection()
-
-        # Write some data
-        wr_seq = FifoVipWriteReqSeq("wr_seq")
-        wr_seq.num_writes = 8
-        await wr_seq.start(self.env.get_wr_sequencer())
-
-        # Wait a bit
-        await Timer(200, units="ns")
-
-        # Read it back
-        rd_seq = FifoVipReadReqSeq("rd_seq")
-        rd_seq.num_reads = 8
-        await rd_seq.start(self.env.get_rd_sequencer())
-
-        # Wait a bit
-        await Timer(200, units="ns")
-
+        await self.reset()
+        for _ in range(3):
+            await self.boundary()
         self.drop_objection()
 
 
 class RandomTest(BaseTest):
-    """Random test with mixed writes and reads"""
+    async def run_phase(self):
+        self.raise_objection()
+        await self.reset()
+        await self.boundary()
+        for _ in range(12):
+            writer = cocotb.start_soon(self.writes(self.cfg.random.randint(1, 2*self.cfg.DEPTH+8)))
+            reader = cocotb.start_soon(self.reads(self.cfg.random.randint(1, 2*self.cfg.DEPTH+8)))
+            await writer
+            await reader
+        await self.drain()
+        self.drop_objection()
 
-    def __init__(self, name, parent):
-        super().__init__(name, parent)
+
+class ResetTest(BaseTest):
+    async def run_phase(self):
+        self.raise_objection()
+        await self.reset()
+        for _ in range(3):
+            await self.writes(self.cfg.DEPTH)
+            await self.reset()
+            await self.boundary()
+        self.drop_objection()
+
+
+class PassiveTest(BaseTest):
+    async def writes(self, count):
+        assert self.env.wr_agent.driver is None
+        for _ in range(count):
+            item = FifoVipSeqItem()
+            item.op = FifoOp.WRITE
+            item.data = self.cfg.random.getrandbits(self.cfg.DATA_WIDTH)
+            await drive_item(self.cfg, "WR", item)
+
+    async def reads(self, count):
+        assert self.env.rd_agent.driver is None
+        for _ in range(count):
+            item = FifoVipSeqItem()
+            item.op = FifoOp.READ
+            await drive_item(self.cfg, "RD", item)
 
     async def run_phase(self):
-        """Run phase - execute test"""
         self.raise_objection()
-
-        # Initial write burst
-        wr_seq = FifoVipWriteReqSeq("init_wr_seq")
-        wr_seq.num_writes = 10
-        await wr_seq.start(self.env.get_wr_sequencer())
-
-        await Timer(100, units="ns")
-
-        # Mixed operations
-        for i in range(5):
-            # Write burst
-            wr_seq = FifoVipWriteReqSeq(f"wr_seq_{i}")
-            wr_seq.num_writes = 5
-            await wr_seq.start(self.env.get_wr_sequencer())
-
-            await Timer(50, units="ns")
-
-            # Read burst
-            rd_seq = FifoVipReadReqSeq(f"rd_seq_{i}")
-            rd_seq.num_reads = 3
-            await rd_seq.start(self.env.get_rd_sequencer())
-
-            await Timer(50, units="ns")
-
-        # Final read to empty FIFO
-        rd_seq = FifoVipReadReqSeq("final_rd_seq")
-        rd_seq.num_reads = 20
-        await rd_seq.start(self.env.get_rd_sequencer())
-
-        await Timer(200, units="ns")
-
+        await self.reset()
+        await self.boundary()
         self.drop_objection()

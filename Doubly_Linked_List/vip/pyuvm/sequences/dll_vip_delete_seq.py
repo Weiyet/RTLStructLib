@@ -42,5 +42,3 @@ class DllVipDeleteSeq(DllVipBaseSeq):
 
             await self.start_item(item)
             await self.finish_item(item)
-
-            self.logger.info(f"Delete #{i}: {op.name} addr/data={item.addr}/{item.data}")

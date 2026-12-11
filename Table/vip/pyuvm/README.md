@@ -1,77 +1,31 @@
-# Table pyUVM VIP User Guide
+# Table pyUVM VIP
 
-This legacy VIP currently fails during Python imports. Its Makefile uses
-`../../../Utils/vip/pyuvm/Makefile`; use `../../tb/` for standalone RTL verification.
+From the repository root, install the shared Python dependencies and run the
+real RTL with Icarus, cocotb 1.8.1, and pyuvm 3.0.0.
 
-## Overview
-
-Complete pyUVM-based Verification IP for **Table** - multi-port read/write memory structure supporting simultaneous operations.
-
-## Quick Start
-
-```bash
-cd Table/vip/pyuvm
-make WAVES=1                     # Run test
-gtkwave sim_build/table_top.fst    # View waveforms
+```sh
+python3 -m pip install -r Utils/vip/pyuvm/requirements.txt
+make -C Table/vip/pyuvm TABLE_SIZE=5 INPUT_RATE=3 OUTPUT_RATE=2 DATA_WIDTH=17 SEED=123
 ```
 
-## Table Features
+The default target runs an active test and a passive test and checks cocotb's
+XML results. Select one with `TESTCASE=table_simple_test` or
+`TESTCASE=table_passive_test`. Use a separate `SIM_BUILD` or clean when changing
+RTL parameters. The tests use directed requests and reproducible random data.
 
-**Key Capability**: Multi-port table with 2 simultaneous write ports and 2 simultaneous read ports
+The active agent connects a sequencer to a driver. It exercises both pin
+transactions and the block's existing sequence classes. In passive mode the
+standalone bench supplies clocks and stimulus externally. Both modes send
+observations from the DUT pins to the same scoreboard. It checks packed lane order, write-first forwarding, priority on colliding writes, invalid indices, and held reads.
+A run must observe reset and verified traffic and finish with no pending command.
 
-| Signal | Description | Width |
-|--------|-------------|-------|
-| `wr_en` | Write enable (2 ports) | 2 |
-| `index_wr` | Write indices (packed) | 10 ([9:5]=idx[1], [4:0]=idx[0]) |
-| `data_wr` | Write data (packed) | 16 ([15:8]=data[1], [7:0]=data[0]) |
-| `rd_en` | Read enable | 1 |
-| `index_rd` | Read indices (packed) | 10 ([9:5]=idx[1], [4:0]=idx[0]) |
-| `data_rd` | Read data (packed) | 16 ([15:8]=data[1], [7:0]=data[0]) |
+For integration, import `TableInterface` from `Table.vip.pyuvm.tb_table`.
+Construct it with the DUT handle and `active=False` for passive observation.
+Set it as `pin_cfg` in your environment's `ConfigDB` scope before building
+the block environment. The standalone driver owns the clock in active mode.
 
-## Configuration
+## Verified configurations
 
-```python
-cfg = TableVipConfig("cfg")
-cfg.TABLE_SIZE = 32
-cfg.DATA_WIDTH = 8
-cfg.INPUT_RATE = 2   # Number of write ports
-cfg.OUTPUT_RATE = 2  # Number of read ports
-```
-
-## Self-Checking
-
-The scoreboard uses a Python dictionary as the table reference model:
-- WRITE: Updates `table_model[index] = data` for each enabled write port
-- READ: Compares `data_rd` with `table_model[index]` for each read port
-
-## Example
-
-```python
-from sequences.table_vip_write_seq import TableVipWriteSeq
-from sequences.table_vip_read_seq import TableVipReadSeq
-
-# Write data
-write_seq = TableVipWriteSeq("write_seq")
-write_seq.num_trans = 10
-await write_seq.start(env.get_sequencer())
-
-# Read data
-read_seq = TableVipReadSeq("read_seq")
-read_seq.num_trans = 5
-await read_seq.start(env.get_sequencer())
-```
-
-## Available Sequences
-
-- `TableVipWriteSeq` - Write-only operations (multi-port)
-- `TableVipReadSeq` - Read-only operations (multi-port)
-- `TableVipRandomSeq` - Random READ/WRITE mix
-
-## Use Cases
-
-- Multi-port memory verification
-- Lookup table testing
-- Simultaneous read/write validation
-- Register file verification
-
-**Happy Verifying!**
+Active and passive simulations passed with `TABLE_SIZE=5 INPUT_RATE=3 OUTPUT_RATE=2 DATA_WIDTH=17` at seed 123 and
+`TABLE_SIZE=1 INPUT_RATE=1 OUTPUT_RATE=3` at seed 19. Other parameters used the local Makefile defaults.
+The scoreboard rejected reset-only traffic and an injected incorrect registered read output.

@@ -1,66 +1,31 @@
-# Doubly Linked List pyUVM VIP User Guide
+# Doubly Linked List pyUVM VIP
 
-This legacy VIP currently fails during Python imports. Its Makefile uses
-`../../../Utils/vip/pyuvm/Makefile`; use `../../tb/` for standalone RTL verification.
+From the repository root, install the shared Python dependencies and run the
+real RTL with Icarus, cocotb 1.8.1, and pyuvm 3.0.0.
 
-## Overview
-
-Complete pyUVM-based Verification IP for Doubly Linked List verification with **bidirectional pointers** (both prev and next).
-
-## 🚀 Quick Start
-
-```bash
-cd Doubly_Linked_List/vip/pyuvm
-make WAVES=1                         # Run all tests
-gtkwave sim_build/doubly_linked_list.fst  # View waveforms
+```sh
+python3 -m pip install -r Utils/vip/pyuvm/requirements.txt
+make -C Doubly_Linked_List/vip/pyuvm MAX_NODE=5 DATA_WIDTH=17 SEED=123
 ```
 
-## 📋 Doubly Linked List Operations
+The default target runs an active test and a passive test and checks cocotb's
+XML results. Select one with `TESTCASE=dll_simple_test` or
+`TESTCASE=dll_passive_test`. Use a separate `SIM_BUILD` or clean when changing
+RTL parameters. The tests use directed requests and reproducible random data.
 
-Supports 6 operations with **bidirectional traversal**:
+The active agent connects a sequencer to a driver. It exercises both pin
+transactions and the block's existing sequence classes. In passive mode the
+standalone bench supplies clocks and stimulus externally. Both modes send
+observations from the DUT pins to the same scoreboard. It checks lowest-free-address allocation, node reuse, held read data, and both link directions.
+A run must observe reset and verified traffic and finish with no pending command.
 
-| Operation | Description | Op Code |
-|-----------|-------------|---------|
-| **READ_ADDR** | Read data at address (returns data, prev, next) | 0 |
-| **INSERT_AT_ADDR** | Insert data at address | 1 |
-| **DELETE_VALUE** | Delete by value | 2 |
-| **DELETE_AT_ADDR** | Delete at address | 3 |
-| **INSERT_AT_INDEX** | Insert at index | 5 |
-| **DELETE_AT_INDEX** | Delete at index | 7 |
+For integration, import `DllInterface` from `Doubly_Linked_List.vip.pyuvm.tb_dll`.
+Construct it with the DUT handle and `active=False` for passive observation.
+Set it as `pin_cfg` in your environment's `ConfigDB` scope before building
+the block environment. The standalone driver owns the clock in active mode.
 
-## Key Feature: Bidirectional Pointers
+## Verified configurations
 
-Unlike singly linked lists, **doubly linked lists track both**:
-- `result_pre_addr` - Previous node pointer
-- `result_next_addr` - Next node pointer
-
-This enables **bidirectional traversal** and the scoreboard verifies both pointers.
-
-## 🔧 Configuration
-
-```python
-cfg = DllVipConfig("cfg")
-cfg.DATA_WIDTH = 8
-cfg.MAX_NODE = 8
-```
-
-## ✅ Self-Checking
-
-The scoreboard verifies:
-- ✅ Data integrity
-- ✅ **Both prev and next pointers**
-- ✅ Insert/Delete operations
-- ✅ List length tracking
-- ✅ Head/tail management
-
-## 📚 Example
-
-```python
-from sequences.dll_vip_insert_seq import DllVipInsertSeq
-
-insert_seq = DllVipInsertSeq("insert_seq")
-insert_seq.num_inserts = 5
-await insert_seq.start(env.get_sequencer())
-```
-
-**Happy Verifying! 🐍🚀**
+Active and passive simulations passed with `MAX_NODE=5 DATA_WIDTH=17` at seed 123 and
+`MAX_NODE=1` at seed 19. Other parameters used the local Makefile defaults.
+The scoreboard rejected reset-only traffic and an injected incorrect previous pointer.

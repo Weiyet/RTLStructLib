@@ -1,64 +1,56 @@
-"""
-List VIP Base Test
-Create Date: 01/05/2026
-
-Base test class for List VIP
-"""
-
-from pyuvm import *
+from pyuvm import ConfigDB, uvm_test
 from ..env.list_vip_env import ListVipEnv
-from ..common.list_vip_config import ListVipConfig
+from ..common.list_vip_types import ListOp
+from ..common.list_vip_seq_item import ListVipSeqItem
+from ..agent.list_vip_driver import reset_dut
+from ..sequences.list_vip_base_seq import ListVipBaseSeq
 
 
 class BaseTest(uvm_test):
-    """Base test for List VIP"""
-
-    def __init__(self, name, parent):
-        super().__init__(name, parent)
-        self.env = None
-        self.cfg = None
-
     def build_phase(self):
-        """Build phase - create config and environment"""
-        super().build_phase()
-
-        # Create configuration
-        self.cfg = ListVipConfig("list_vip_cfg")
-
-        # Get DUT parameters from cocotb
-        dut = ConfigDB().get(None, "", "list_vip_dut")
-        if dut:
-            try:
-                self.cfg.DATA_WIDTH = int(dut.DATA_WIDTH.value)
-                self.cfg.LENGTH = int(dut.LENGTH.value)
-                self.cfg.SUM_METHOD = int(dut.SUM_METHOD.value)
-            except:
-                self.logger.warning("Could not read DUT parameters, using defaults")
-
-        # Set config
-        ConfigDB().set(None, "*", "list_vip_cfg", self.cfg)
-
-        # Create environment
+        self.cfg = ConfigDB().get(self, "", "list_vip_cfg")
         self.env = ListVipEnv("env", self)
 
-    def end_of_elaboration_phase(self):
-        """Print topology"""
-        super().end_of_elaboration_phase()
-        self.logger.info("=" * 60)
-        self.logger.info(f"Starting {self.get_name()} (pyUVM)")
-        self.logger.info("=" * 60)
-        self.logger.info(f"DUT Parameters: DATA_WIDTH={self.cfg.DATA_WIDTH}, "
-                        f"LENGTH={self.cfg.LENGTH}, SUM_METHOD={self.cfg.SUM_METHOD}")
+    async def reset(self):
+        await reset_dut(self.cfg)
 
-    async def run_phase(self):
-        """Run phase - override in derived classes"""
-        self.raise_objection()
-        await Timer(100, units="ns")
-        self.drop_objection()
+    async def send(self, op, index=0, data=0, abort=False):
+        item = ListVipSeqItem()
+        item.op, item.index, item.data, item.abort = op, index, data, abort
+        seq = ListVipBaseSeq()
+        seq.cfg, seq.items = self.cfg, [item]
+        await seq.start(self.env.get_sequencer())
 
-    def report_phase(self):
-        """Report phase"""
-        super().report_phase()
-        self.logger.info("=" * 60)
-        self.logger.info(f"{self.get_name()} Complete")
-        self.logger.info("=" * 60)
+    async def check_contents(self):
+        # Read every physical index: the independent scoreboard decides validity/data.
+        for i in range(self.cfg.LENGTH):
+            await self.send(ListOp.READ, i)
+        await self.send(ListOp.SUM)
+
+    async def boundary(self):
+        for op in (ListOp.READ, ListOp.DELETE, ListOp.FIND_ALL, ListOp.FIND_1ST,
+                   ListOp.SUM, ListOp.SORT_ASC, ListOp.SORT_DES):
+            await self.send(op)
+        for i in range(self.cfg.LENGTH):
+            await self.send(ListOp.INSERT, 0 if i % 2 else self.cfg.index_mask,
+                            self.cfg.data_mask if i % 2 else 0)
+        await self.send(ListOp.INSERT, 0, 1)
+        await self.check_contents()
+        for value in (0, self.cfg.data_mask):
+            await self.send(ListOp.FIND_1ST, data=value)
+            await self.send(ListOp.FIND_ALL, data=value)
+        for op in (ListOp.SORT_ASC, ListOp.SORT_DES):
+            await self.send(op)
+            await self.check_contents()
+        for _ in range(self.cfg.LENGTH):
+            await self.send(ListOp.DELETE, 0)
+            await self.check_contents()
+        # Full-width carry and consecutive search matches.
+        for _ in range(self.cfg.LENGTH):
+            await self.send(ListOp.INSERT, self.cfg.index_mask, self.cfg.data_mask)
+        await self.send(ListOp.SUM)
+        await self.send(ListOp.FIND_ALL, data=self.cfg.data_mask)
+        await self.send(ListOp.FIND_ALL, data=0)
+        await self.send(ListOp.FIND_1ST, data=0)
+        for _ in range(self.cfg.LENGTH):
+            await self.send(ListOp.DELETE, 0)

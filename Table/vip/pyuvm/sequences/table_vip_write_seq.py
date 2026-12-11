@@ -13,6 +13,6 @@ class TableVipWriteSeq(TableVipBaseSeq):
             item = TableVipSeqItem(f"write_item_{i}")
             item.cfg = self.cfg
             item.op = TableOp.WRITE
-            item.randomize()
+            item.randomize(TableOp.WRITE)
             await self.start_item(item)
             await self.finish_item(item)

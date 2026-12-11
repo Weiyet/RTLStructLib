@@ -17,4 +17,3 @@ class HtVipInsertSeq(HtVipBaseSeq):
             item.randomize_with_op(HtOp.INSERT)
             await self.start_item(item)
             await self.finish_item(item)
-            self.logger.info(f"Insert #{i}: key=0x{item.key:x} value=0x{item.value:x}")

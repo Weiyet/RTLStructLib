@@ -1,26 +1,24 @@
-"""
-List VIP Base Sequence
-Create Date: 01/05/2026
-
-Base sequence class for List VIP
-"""
-
-from pyuvm import *
+from pyuvm import ConfigDB, uvm_sequence
 from ..common.list_vip_seq_item import ListVipSeqItem
-from ..common.list_vip_config import ListVipConfig
 
 
 class ListVipBaseSeq(uvm_sequence):
-    """Base sequence for List VIP"""
-
-    def __init__(self, name):
+    def __init__(self, name="list_sequence"):
         super().__init__(name)
         self.cfg = None
+        self.items = []
 
     async def pre_body(self):
-        """Get config before sequence starts"""
-        self.cfg = ConfigDB().get(None, "", "list_vip_cfg")
+        if self.cfg is None:
+            self.cfg = ConfigDB().get(None, "", "list_vip_cfg")
+
+    async def send(self, op, index=0, data=0):
+        item = ListVipSeqItem()
+        item.op, item.index, item.data = op, index, data
+        await self.start_item(item)
+        await self.finish_item(item)
 
     async def body(self):
-        """Override in derived classes"""
-        pass
+        for item in self.items:
+            await self.start_item(item)
+            await self.finish_item(item)

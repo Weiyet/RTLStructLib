@@ -16,4 +16,3 @@ class DeffVipRandomSeq(DeffVipBaseSeq):
             item.randomize()
             await self.start_item(item)
             await self.finish_item(item)
-            self.logger.info(f"Trans #{i}: {item.convert2string()}")

@@ -56,5 +56,5 @@ cocotb scenarios per run), two forced-timeout rejection checks, five synthesis
 configurations and four functional mapped-netlist simulations.
 
 Set `WAVES=1` for SV VCD or cocotb FST output. Failures return nonzero through
-Make, and cocotb XML must contain passing, non-skipped tests. Existing UVM and
-pyUVM VIP are separate from this verified standalone suite.
+Make, and cocotb XML must contain passing, non-skipped tests. The [pyUVM VIP](vip/pyuvm/README.md) has a separate verified 40-test matrix
+with active/passive pin-based checking. SV UVM is also a separate suite.

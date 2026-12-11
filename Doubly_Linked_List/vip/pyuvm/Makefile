@@ -1,5 +1,5 @@
 TOPLEVEL = doubly_linked_list
-MODULE = tb_dll
+MODULE = Doubly_Linked_List.vip.pyuvm.tb_dll
 RTL_SOURCES ?= $(abspath ../../src/doubly_linked_list.sv)
 DATA_WIDTH ?= 8
 MAX_NODE ?= 8

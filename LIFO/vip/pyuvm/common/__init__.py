@@ -6,3 +6,4 @@ class LifoOp(IntEnum):
     PUSH = 0
     POP = 1
     IDLE = 2
+    BYPASS = 3

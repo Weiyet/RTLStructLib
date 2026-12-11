@@ -32,5 +32,3 @@ class DllVipInsertSeq(DllVipBaseSeq):
 
             await self.start_item(item)
             await self.finish_item(item)
-
-            self.logger.info(f"Insert #{i}: data=0x{item.data:x} addr={item.addr}")

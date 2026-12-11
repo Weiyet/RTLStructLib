@@ -17,4 +17,3 @@ class HtVipSearchSeq(HtVipBaseSeq):
             item.randomize_with_op(HtOp.SEARCH)
             await self.start_item(item)
             await self.finish_item(item)
-            self.logger.info(f"Search #{i}: key=0x{item.key:x}")

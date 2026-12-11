@@ -1,5 +1,5 @@
 TOPLEVEL = singly_linked_list
-MODULE = tb_sll
+MODULE = Singly_Linked_List.vip.pyuvm.tb_sll
 RTL_SOURCES ?= $(abspath ../../src/singly_linked_list.sv)
 DATA_WIDTH ?= 8
 MAX_NODE ?= 8

@@ -79,5 +79,7 @@ seeded traffic. The matrix contains 42 real-RTL runs, six negative checks
 mapped-netlist simulations. `WAVES=1` enables VCD/FST output.
 
 The [SV UVM bench](vip/uvm/README.md) has a separate Verilator regression.
-Legacy pyUVM and C++ VIP are not part of the standalone suite above; integrations
-must honor reset backpressure and asynchronous flag latency.
+The [pyUVM VIP](vip/pyuvm/README.md) has a separate verified 64-test matrix
+with active/passive pin-based scoreboards. C++ VIP is not part of the
+standalone suite above. Integrations must honor reset backpressure and
+asynchronous flag latency.

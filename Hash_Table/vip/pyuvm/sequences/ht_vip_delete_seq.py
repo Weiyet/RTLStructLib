@@ -17,4 +17,3 @@ class HtVipDeleteSeq(HtVipBaseSeq):
             item.randomize_with_op(HtOp.DELETE)
             await self.start_item(item)
             await self.finish_item(item)
-            self.logger.info(f"Delete #{i}: key=0x{item.key:x}")

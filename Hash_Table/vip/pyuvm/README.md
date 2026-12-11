@@ -1,72 +1,31 @@
-# Hash Table pyUVM VIP User Guide
+# Hash Table pyUVM VIP
 
-This legacy VIP currently fails during Python imports. Its Makefile uses
-`../../../Utils/vip/pyuvm/Makefile`; use `../../tb/` for standalone RTL verification.
+From the repository root, install the shared Python dependencies and run the
+real RTL with Icarus, cocotb 1.8.1, and pyuvm 3.0.0.
 
-## Overview
-
-Complete pyUVM-based Verification IP for Hash Table verification with **key-value pair operations**.
-
-## 🚀 Quick Start
-
-```bash
-cd Hash_Table/vip/pyuvm
-make WAVES=1                      # Run all tests
-gtkwave sim_build/hash_table.fst    # View waveforms
+```sh
+python3 -m pip install -r Utils/vip/pyuvm/requirements.txt
+make -C Hash_Table/vip/pyuvm TOTAL_INDEX=3 CHAINING_SIZE=3 KEY_WIDTH=17 SEED=123
 ```
 
-## 📋 Hash Table Operations
+The default target runs an active test and a passive test and checks cocotb's
+XML results. Select one with `TESTCASE=ht_simple_test` or
+`TESTCASE=ht_passive_test`. Use a separate `SIM_BUILD` or clean when changing
+RTL parameters. The tests use directed requests and reproducible random data.
 
-Supports 3 operations on **key-value pairs**:
+The active agent connects a sequencer to a driver. It exercises both pin
+transactions and the block's existing sequence classes. In passive mode the
+standalone bench supplies clocks and stimulus externally. Both modes send
+observations from the DUT pins to the same scoreboard. It checks collisions, full-chain updates, searches, deletes, invalid commands, and bucket occupancy.
+A run must observe reset and verified traffic and finish with no pending command.
 
-| Operation | Description | Op Code |
-|-----------|-------------|---------|
-| **INSERT** | Insert key-value pair | 0 |
-| **DELETE** | Delete by key | 1 |
-| **SEARCH** | Search by key, return value | 2 |
+For integration, import `HtInterface` from `Hash_Table.vip.pyuvm.tb_ht`.
+Construct it with the DUT handle and `active=False` for passive observation.
+Set it as `pin_cfg` in your environment's `ConfigDB` scope before building
+the block environment. The standalone driver owns the clock in active mode.
 
-## Key Features
+## Verified configurations
 
-✅ **Key-Value Pairs** - Store and retrieve data using keys
-✅ **Collision Handling** - Multi-stage chaining support
-✅ **Hash Functions** - MODULUS, FNV1A, SHA1 algorithms
-✅ **Python Dict Model** - Uses Python dictionary as reference
-✅ **Self-Checking** - Automatic scoreboard verification
-
-## 🔧 Configuration
-
-```python
-cfg = HtVipConfig("cfg")
-cfg.KEY_WIDTH = 32
-cfg.VALUE_WIDTH = 32
-cfg.TOTAL_INDEX = 8
-cfg.CHAINING_SIZE = 4
-cfg.COLLISION_METHOD = "MULTI_STAGE_CHAINING"
-cfg.HASH_ALGORITHM = "MODULUS"
-```
-
-## ✅ Scoreboard Verification
-
-The scoreboard uses a **Python dictionary** as the reference model:
-- INSERT: Adds key-value pair to dict
-- DELETE: Removes key from dict
-- SEARCH: Verifies returned value matches dict
-
-## 📚 Example
-
-```python
-from sequences.ht_vip_insert_seq import HtVipInsertSeq
-
-insert_seq = HtVipInsertSeq("insert_seq")
-insert_seq.num_inserts = 5
-await insert_seq.start(env.get_sequencer())
-```
-
-## 🎯 Use Cases
-
-- Hash table collision testing
-- Key-value store verification
-- Hash algorithm validation
-- Performance analysis (collision_count tracking)
-
-**Happy Verifying! 🐍🚀**
+Active and passive simulations passed with `TOTAL_INDEX=3 CHAINING_SIZE=3 KEY_WIDTH=17` at seed 123 and
+`TOTAL_INDEX=1 CHAINING_SIZE=1` at seed 19. Other parameters used the local Makefile defaults.
+The scoreboard rejected reset-only traffic and an injected incorrect search value.

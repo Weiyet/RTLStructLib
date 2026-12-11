@@ -147,9 +147,15 @@ and Systolic Array. Unsupported benches fail explicitly;
 the old automatic Xilinx library downloads have been removed.
 
 The default Python target, `check`, validates cocotb XML and rejects failed,
-skipped or empty test runs. The eight legacy pyUVM environments other than
-Priority Queue still have Python import failures; sharing build rules does
-not make those VIP suites functionally verified. Use their standalone TBs.
+skipped or empty test runs. All ten pyUVM environments have run against real RTL.
+The FIFO, LIFO, and List repair matrices passed 64, 40, and 72 tests respectively.
+
+Singly Linked List, Doubly Linked List, Dual Edge FF, Table, and Hash Table
+passed 20 more tests. Each ran in active and passive mode at two parameter
+settings. Each scoreboard also rejected reset-only traffic and a faulty RTL
+output. See each block's `vip/pyuvm/README.md` for commands, seeds, and
+tested parameters. Priority Queue and Bitmap Free List have separate VIP
+regressions documented in their block guides.
 
 ### SKY130 Synthesis and Functional GLS
 

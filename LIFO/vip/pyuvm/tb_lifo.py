@@ -1,36 +1,47 @@
-"""LIFO VIP Testbench"""
+"""Real-RTL tests with active or passive pyUVM components."""
+import os
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import Timer, FallingEdge
-from pyuvm import *
-from tests.lifo_vip_simple_test import SimpleTest
+from cocotb.triggers import with_timeout
+from cocotb.result import SimTimeoutError
+from pyuvm import ConfigDB, uvm_root
+from .common.lifo_vip_config import LifoVipConfig
+from .tests.lifo_vip_simple_test import SimpleTest, RandomTest, ResetTest, PassiveTest
 
-async def dut_init(dut):
-    """Initialize DUT"""
-    cocotb.log.info("="*60)
-    cocotb.log.info("LIFO VIP Testbench Initialization")
-    cocotb.log.info("="*60)
 
-    # Start clock
-    cocotb.start_soon(Clock(dut.clk, 10, units="ns").start())
-
-    # Reset
+async def run(dut, test):
+    cfg = LifoVipConfig.from_dut(dut, int(os.getenv("TB_SEED", "123")),
+                               int(os.getenv("TB_TIMEOUT_CYCLES", "100000")))
+    cfg.is_active = test is not PassiveTest
+    for name in ("clk", "wr_en", "rd_en", "data_wr"):
+        getattr(dut, name).value = 0
     dut.rst.value = 1
-    dut.data_wr.value = 0
-    dut.wr_en.value = 0
-    dut.rd_en.value = 0
+    ConfigDB().set(None, "*", "lifo_vip_cfg", cfg)
+    clock = cocotb.start_soon(Clock(dut.clk, 10, units="ns").start(start_high=False))
+    try:
+        await with_timeout(uvm_root().run_test(test, keep_singletons=True),
+                           cfg.timeout_cycles * 10, "ns")
+    except SimTimeoutError as error:
+        raise AssertionError("LIFO VIP watchdog expired") from error
+    finally:
+        clock.kill()
 
-    await Timer(50, units="ns")
-    dut.rst.value = 0
-    await Timer(10, units="ns")
-
-    cocotb.log.info("DUT initialization complete")
-    ConfigDB().set(None, "*", "lifo_vip_dut", dut)
 
 @cocotb.test()
 async def lifo_simple_test(dut):
-    """Simple test for LIFO"""
-    await dut_init(dut)
-    cocotb.log.info("Starting LIFO Simple Test (pyUVM)")
-    await uvm_root().run_test("SimpleTest")
-    cocotb.log.info("LIFO Simple Test Complete")
+    await run(dut, SimpleTest)
+
+
+@cocotb.test()
+async def lifo_random_test(dut):
+    await run(dut, RandomTest)
+
+
+@cocotb.test()
+async def lifo_reset_test(dut):
+    await run(dut, ResetTest)
+
+
+@cocotb.test()
+async def lifo_passive_test(dut):
+    await run(dut, PassiveTest)

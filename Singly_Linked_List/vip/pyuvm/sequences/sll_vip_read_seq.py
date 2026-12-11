@@ -29,5 +29,3 @@ class SllVipReadSeq(SllVipBaseSeq):
 
             await self.start_item(item)
             await self.finish_item(item)
-
-            self.logger.info(f"Read #{i}: addr={item.addr}")

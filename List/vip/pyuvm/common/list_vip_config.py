@@ -1,33 +1,24 @@
-"""
-List VIP Configuration
-Create Date: 01/05/2026
-
-Configuration class for List VIP
-"""
-
-from pyuvm import *
+import random
+from pyuvm import uvm_object
 
 
 class ListVipConfig(uvm_object):
-    """Configuration object for List VIP"""
-
     def __init__(self, name="list_vip_config"):
         super().__init__(name)
+        self.LENGTH, self.DATA_WIDTH, self.SUM_METHOD = 8, 8, 0
+        self.has_agent = self.enable_scoreboard = self.is_active = True
+        self.dut = None
+        self.timeout_cycles = 1000
+        self.random = random.Random(123)
 
-        # DUT parameters
-        self.DATA_WIDTH = 8
-        self.LENGTH = 8         # Maximum list length
-        self.SUM_METHOD = 0     # 0: parallel, 1: sequential, 2: adder tree
-
-        # VIP configuration
-        self.has_agent = True
-        self.enable_scoreboard = True
-        self.is_active = True
-
-    def do_print(self, printer=None):
-        """Print configuration"""
-        self.logger.info(f"DATA_WIDTH: {self.DATA_WIDTH}")
-        self.logger.info(f"LENGTH: {self.LENGTH}")
-        self.logger.info(f"SUM_METHOD: {self.SUM_METHOD}")
-        self.logger.info(f"has_agent: {self.has_agent}")
-        self.logger.info(f"enable_scoreboard: {self.enable_scoreboard}")
+    @classmethod
+    def from_dut(cls, dut, seed=123, timeout_cycles=1000):
+        cfg = cls()
+        cfg.dut = dut
+        for name in ("LENGTH", "DATA_WIDTH", "SUM_METHOD"):
+            setattr(cfg, name, int(getattr(dut, name).value))
+        cfg.data_mask = (1 << cfg.DATA_WIDTH) - 1
+        cfg.index_mask = (1 << len(dut.index_in)) - 1
+        cfg.random = random.Random(seed)
+        cfg.timeout_cycles = timeout_cycles
+        return cfg

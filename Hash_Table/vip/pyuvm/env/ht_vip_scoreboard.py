@@ -1,42 +1,43 @@
-"""Hash Table VIP Scoreboard - tracks key-value pairs"""
-from pyuvm import *
-from ..common.ht_vip_types import HtOp
+from Utils.vip.pyuvm.pin_agent import Scoreboard
 
-class HtVipScoreboard(uvm_scoreboard):
-    def __init__(self, name, parent):
-        super().__init__(name, parent)
-        self.imp = uvm_analysis_export("imp", self)
-        self.hash_model = {}  # Python dict as reference model
-        self.error_count = 0
 
-    def connect_phase(self):
-        super().connect_phase()
-        self.imp.connect(self)
-
-    def write(self, item):
-        if item.op == HtOp.INSERT:
-            if not item.op_error:
-                self.hash_model[item.key] = item.value
-                self.logger.info(f"INSERT key=0x{item.key:x} value=0x{item.value:x}")
-        elif item.op == HtOp.DELETE:
-            if not item.op_error:
-                if item.key in self.hash_model:
-                    del self.hash_model[item.key]
-                    self.logger.info(f"DELETE key=0x{item.key:x}")
-        elif item.op == HtOp.SEARCH:
-            if item.key in self.hash_model:
-                if item.result_value != self.hash_model[item.key]:
-                    self.logger.error(f"SEARCH mismatch! Expected=0x{self.hash_model[item.key]:x} Actual=0x{item.result_value:x}")
-                    self.error_count += 1
-                else:
-                    self.logger.info(f"SEARCH key=0x{item.key:x} MATCH")
-
-    def report_phase(self):
-        super().report_phase()
-        self.logger.info("="*50)
-        self.logger.info(f"Hash Table Size: {len(self.hash_model)}")
-        self.logger.info(f"Error Count: {self.error_count}")
-        if self.error_count > 0:
-            self.logger.error(f"Test FAILED with {self.error_count} errors")
-        else:
-            self.logger.info("Test PASSED")
+class HtVipScoreboard(Scoreboard):
+    def write(self, sample):
+        p, q = sample
+        if p["rst"]:
+            self.reset_seen = True
+            self.model = {}
+            self.pending = None
+            self.result = self.count = 0
+            assert not q["op_done"]
+        elif q["op_done"]:
+            assert self.pending is not None, "Unexpected hash completion"
+            op, key, val = self.pending
+            c = self.cfg
+            bucket = key % c.buckets
+            count = sum(k % c.buckets == bucket for k in self.model)
+            self.result = 0
+            error = False
+            if op == 0:
+                error = key not in self.model and count == c.chain
+                if not error:
+                    self.model[key] = val
+            elif op == 1:
+                error = key not in self.model
+                self.model.pop(key, None)
+            elif op == 2:
+                error = key not in self.model
+                self.result = self.model.get(key, 0)
+            else:
+                error = True
+            self.count = sum(k % c.buckets == bucket for k in self.model) if op != 3 else 0
+            assert q["op_error"] == error, "Hash error mismatch"
+            self.pending = None
+            self.checked += 1
+        elif p["op_en"] and self.pending is None:
+            self.pending = p["op_sel"], p["key_in"], p["value_in"]
+            self.result = self.count = 0
+        if not q["op_done"]:
+            assert not q["op_error"]
+        if self.pending is None:
+            assert (q["value_out"], q["collision_count"]) == (self.result, self.count), "Hash result mismatch"
