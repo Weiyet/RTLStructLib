@@ -2,6 +2,10 @@
 
 C++ testbench for FIFO verification using Verilator, implementing UVM-style methodology.
 
+The Makefile selects the synchronous FIFO (`ASYNC=0`) with both clocks tied
+together. The driver waits two rising edges after reset release, samples the
+flags before each transfer and checks registered data after the read edge.
+
 ## Overview
 
 This VIP provides an equivalent verification approach to the pyUVM and SystemVerilog UVM implementations, but using pure C++ with Verilator. This enables:

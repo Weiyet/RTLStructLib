@@ -161,6 +161,7 @@ private:
 template<typename T>
 class FifoDriverSync {
 public:
+    std::function<void()> on_edge;
     int  data_width;
     bool rd_buffer;
     bool verbose;
@@ -189,9 +190,11 @@ public:
         dut_->wr_clk = 1;
         dut_->rd_clk = 1;
         dut_->eval();
+        if (on_edge) on_edge();
         dut_->wr_clk = 0;
         dut_->rd_clk = 0;
         dut_->eval();
+        if (on_edge) on_edge();
     }
 
     /**
@@ -228,10 +231,10 @@ public:
         item.set_data_width(data_width);
 
         start_write(data);
-        tick();
-
+        dut_->eval();
         item.full = dut_->fifo_full;
         item.success = !item.full;
+        tick();
         end_write();
         tick();
 
@@ -255,16 +258,12 @@ public:
         item.set_data_width(data_width);
 
         start_read();
-        tick();
-
+        dut_->eval();
         item.empty = dut_->fifo_empty;
         item.success = !item.empty;
-
-        if (rd_buffer) {
-            tick();
-        }
-
-        item.read_data = dut_->data_rd;
+        if (!rd_buffer) item.read_data = dut_->data_rd;
+        tick();
+        if (rd_buffer) item.read_data = dut_->data_rd;
         end_read();
         tick();
 

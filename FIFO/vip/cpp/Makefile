@@ -12,6 +12,7 @@ OBJ_DIR     = obj_dir
 # Verilator flags
 VERILATOR   = verilator
 VFLAGS      = --cc --exe --build
+VFLAGS     += -GASYNC=0
 VFLAGS     += --trace              # Enable VCD waveform generation
 VFLAGS     += -Wall                # Enable all warnings
 VFLAGS     += -Wno-fatal           # Don't stop on warnings
@@ -39,7 +40,7 @@ all: $(TARGET)
 #------------------------------------------------------------------------------
 # Build
 #------------------------------------------------------------------------------
-$(TARGET): $(RTL_SRCS) $(TB_SRCS)
+$(TARGET): $(RTL_SRCS) $(TB_SRCS) $(wildcard fifo_*.h) Makefile
 	$(VERILATOR) $(VFLAGS) \
 		-CFLAGS "$(CXXFLAGS)" \
 		--top-module $(TOP_MODULE) \

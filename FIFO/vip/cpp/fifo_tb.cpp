@@ -34,49 +34,11 @@ struct TestConfig {
     int depth = 16;
     int data_width = 8;
     bool rd_buffer = true;
-    bool async = false;  // Use synchronous mode for simplicity
     int num_writes = 20;
     int num_reads = 20;
     bool verbose = false;
     bool enable_waves = true;
     unsigned int seed = 12345;
-};
-
-//=============================================================================
-// Clock and Reset Generation
-//=============================================================================
-class ClockReset {
-public:
-    ClockReset(Vfifo* dut) : dut_(dut), time_(0) {}
-
-    void reset(int cycles = 5) {
-        dut_->rst = 1;
-        for (int i = 0; i < cycles; i++) {
-            tick();
-        }
-        dut_->rst = 0;
-        tick();
-    }
-
-    void tick() {
-        // Rising edge
-        dut_->wr_clk = 1;
-        dut_->rd_clk = 1;
-        dut_->eval();
-        time_ += 5;
-
-        // Falling edge
-        dut_->wr_clk = 0;
-        dut_->rd_clk = 0;
-        dut_->eval();
-        time_ += 5;
-    }
-
-    uint64_t time() const { return time_; }
-
-private:
-    Vfifo* dut_;
-    uint64_t time_;
 };
 
 //=============================================================================
@@ -86,27 +48,8 @@ private:
 /**
  * Simple directed test: Fill FIFO, then drain it
  */
-void run_simple_test(Vfifo* dut, ClockReset& clk, FifoScoreboard& sb,
-                     FifoCoverage& cov, const TestConfig& cfg) {
+void run_simple_test(FifoDriverSync<Vfifo>& driver, const TestConfig& cfg) {
     std::cout << "\n=== Running Simple Test ===" << std::endl;
-
-    FifoDriverSync<Vfifo> driver(dut);
-    driver.data_width = cfg.data_width;
-    driver.rd_buffer = cfg.rd_buffer;
-    driver.verbose = cfg.verbose;
-    driver.init();
-
-    // Connect driver to scoreboard
-    driver.on_write_transaction = [&](const FifoTransaction& t) {
-        sb.write_in(t);
-        cov.sample(t);
-        cov.sample_fill_level(sb.get_model_size());
-    };
-    driver.on_read_transaction = [&](const FifoTransaction& t) {
-        sb.read_in(t);
-        cov.sample(t);
-        cov.sample_fill_level(sb.get_model_size());
-    };
 
     // Fill FIFO with known values
     std::cout << "Filling FIFO..." << std::endl;
@@ -135,29 +78,10 @@ void run_simple_test(Vfifo* dut, ClockReset& clk, FifoScoreboard& sb,
 /**
  * Random test: Mixed random reads and writes
  */
-void run_random_test(Vfifo* dut, ClockReset& clk, FifoScoreboard& sb,
-                     FifoCoverage& cov, const TestConfig& cfg) {
+void run_random_test(FifoDriverSync<Vfifo>& driver, const FifoScoreboard& sb, const TestConfig& cfg) {
     std::cout << "\n=== Running Random Test ===" << std::endl;
 
     std::mt19937 rng(cfg.seed);
-
-    FifoDriverSync<Vfifo> driver(dut);
-    driver.data_width = cfg.data_width;
-    driver.rd_buffer = cfg.rd_buffer;
-    driver.verbose = cfg.verbose;
-    driver.init();
-
-    // Connect driver to scoreboard
-    driver.on_write_transaction = [&](const FifoTransaction& t) {
-        sb.write_in(t);
-        cov.sample(t);
-        cov.sample_fill_level(sb.get_model_size());
-    };
-    driver.on_read_transaction = [&](const FifoTransaction& t) {
-        sb.read_in(t);
-        cov.sample(t);
-        cov.sample_fill_level(sb.get_model_size());
-    };
 
     // Phase 1: Write more than read to fill up
     std::cout << "Phase 1: Filling..." << std::endl;
@@ -191,7 +115,7 @@ void run_random_test(Vfifo* dut, ClockReset& clk, FifoScoreboard& sb,
 
     // Drain remaining
     std::cout << "Draining remaining entries..." << std::endl;
-    while (!sb.is_model_empty()) {
+    for (size_t remaining = sb.get_model_size(); remaining > 0; --remaining) {
         driver.read();
     }
 
@@ -201,36 +125,17 @@ void run_random_test(Vfifo* dut, ClockReset& clk, FifoScoreboard& sb,
 /**
  * Stress test: Back-to-back operations
  */
-void run_stress_test(Vfifo* dut, ClockReset& clk, FifoScoreboard& sb,
-                     FifoCoverage& cov, const TestConfig& cfg) {
+void run_stress_test(FifoDriverSync<Vfifo>& driver, const TestConfig& cfg) {
     std::cout << "\n=== Running Stress Test ===" << std::endl;
 
     std::mt19937 rng(cfg.seed + 1);
-
-    FifoDriverSync<Vfifo> driver(dut);
-    driver.data_width = cfg.data_width;
-    driver.rd_buffer = cfg.rd_buffer;
-    driver.verbose = cfg.verbose;
-    driver.init();
-
-    // Connect driver to scoreboard
-    driver.on_write_transaction = [&](const FifoTransaction& t) {
-        sb.write_in(t);
-        cov.sample(t);
-        cov.sample_fill_level(sb.get_model_size());
-    };
-    driver.on_read_transaction = [&](const FifoTransaction& t) {
-        sb.read_in(t);
-        cov.sample(t);
-        cov.sample_fill_level(sb.get_model_size());
-    };
 
     // Rapid fill/drain cycles
     for (int cycle = 0; cycle < 5; cycle++) {
         std::cout << "Stress cycle " << cycle + 1 << "/5" << std::endl;
 
         // Fill completely
-        while (!sb.is_model_full()) {
+        for (int entry = 0; entry < cfg.depth; ++entry) {
             FifoTransaction t;
             t.set_data_width(cfg.data_width);
             t.randomize_with_op(FifoOp::WRITE, rng);
@@ -238,7 +143,7 @@ void run_stress_test(Vfifo* dut, ClockReset& clk, FifoScoreboard& sb,
         }
 
         // Drain completely
-        while (!sb.is_model_empty()) {
+        for (int entry = 0; entry < cfg.depth; ++entry) {
             driver.read();
         }
     }
@@ -293,8 +198,14 @@ int main(int argc, char** argv) {
         tfp->open("fifo_tb.vcd");
     }
 
-    // Create clock/reset controller
-    ClockReset clk(dut.get());
+    FifoDriverSync<Vfifo> driver(dut.get());
+    driver.data_width = cfg.data_width;
+    driver.rd_buffer = cfg.rd_buffer;
+    driver.verbose = cfg.verbose;
+    driver.on_edge = [tfp]() {
+        if (tfp) tfp->dump(Verilated::time());
+        Verilated::timeInc(5);
+    };
 
     // Create VIP components
     FifoScoreboard scoreboard;
@@ -306,23 +217,36 @@ int main(int argc, char** argv) {
     coverage.depth = cfg.depth;
     coverage.data_width = cfg.data_width;
 
+    driver.on_write_transaction = [&](const FifoTransaction& item) {
+        scoreboard.write_in(item);
+        coverage.sample(item);
+        coverage.sample_fill_level(scoreboard.get_model_size());
+    };
+    driver.on_read_transaction = [&](const FifoTransaction& item) {
+        scoreboard.read_in(item);
+        coverage.sample(item);
+        coverage.sample_fill_level(scoreboard.get_model_size());
+    };
+
     // Initialize signals
     dut->wr_clk = 0;
     dut->rd_clk = 0;
     dut->rst = 0;
-    dut->wr_en = 0;
-    dut->rd_en = 0;
-    dut->data_wr = 0;
+    driver.init();
     dut->eval();
 
     // Reset sequence
     std::cout << "\nApplying reset..." << std::endl;
-    clk.reset(10);
+    dut->rst = 1;
+    for (int cycle = 0; cycle < 10; ++cycle) driver.tick();
+    dut->rst = 0;
+    driver.tick();
+    driver.tick();
 
     // Run tests
-    run_simple_test(dut.get(), clk, scoreboard, coverage, cfg);
-    run_random_test(dut.get(), clk, scoreboard, coverage, cfg);
-    run_stress_test(dut.get(), clk, scoreboard, coverage, cfg);
+    run_simple_test(driver, cfg);
+    run_random_test(driver, scoreboard, cfg);
+    run_stress_test(driver, cfg);
 
     // Final reports
     scoreboard.report();

@@ -51,6 +51,11 @@ public:
     void write_in(const FifoTransaction& item) {
         if (item.op != FifoOp::WRITE) return;
 
+        if (!item.success && !is_model_full()) {
+            std::cerr << "[SB] ERROR: Write blocked with space available\n";
+            errors++;
+        }
+
         if (item.success) {
             // Add to reference model
             fifo_model_.push(item.data);
@@ -82,6 +87,11 @@ public:
      */
     void read_in(const FifoTransaction& item) {
         if (item.op != FifoOp::READ) return;
+
+        if (!item.success && !is_model_empty()) {
+            std::cerr << "[SB] ERROR: Read blocked with queued data\n";
+            errors++;
+        }
 
         if (item.success) {
             rd_count++;
@@ -194,7 +204,7 @@ public:
         std::cout << "Final Queue Size:    " << fifo_model_.size() << std::endl;
         std::cout << std::endl;
 
-        if (errors == 0) {
+        if (passed()) {
             std::cout << "*** TEST PASSED ***" << std::endl;
         } else {
             std::cout << "*** TEST FAILED - " << errors << " errors ***" << std::endl;
@@ -207,7 +217,7 @@ public:
      * Return pass/fail status
      */
     bool passed() const {
-        return errors == 0;
+        return errors == 0 && wr_count > 0 && fifo_model_.empty();
     }
 
 private:
