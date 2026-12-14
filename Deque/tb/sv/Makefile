@@ -1,0 +1,9 @@
+DUT = deque
+SIM_OPTS ?= ../../src/deque.sv
+DEPTH ?= 8
+DATA_WIDTH ?= 8
+PARAMETERS = DEPTH DATA_WIDTH
+SYNTH_PARAMETERS = $(PARAMETERS)
+NETLIST_DEFINE = DEQUE_NETLIST
+
+include ../../../Utils/tb/sv/Makefile

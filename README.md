@@ -30,6 +30,7 @@ By using these pre-built RTL modules, engineers can accelerate development, redu
 ✅ Open-source and community-driven <br>
 
 ### Supported Data Structures
+- [Deque](Deque/README.md) - Synchronous double-ended queue with front and back push, pop, and peek.
 - FIFO (First-In-First-Out) Queue – Parameterized depth, support for synchronous & asynchronous modes <br>
 - LIFO (Last-In-First-Out) Stack – Configurable width and depth <br>
 - Singly Linked List – Efficient memory utilization, dynamic data handling <br>
@@ -147,14 +148,14 @@ and Systolic Array. Unsupported benches fail explicitly;
 the old automatic Xilinx library downloads have been removed.
 
 The default Python target, `check`, validates cocotb XML and rejects failed,
-skipped or empty test runs. All ten pyUVM environments have run against real RTL.
+skipped or empty test runs. All eleven pyUVM environments have run against real RTL.
 The FIFO, LIFO, and List repair matrices passed 64, 40, and 72 tests respectively.
 
 Singly Linked List, Doubly Linked List, Dual Edge FF, Table, and Hash Table
 passed 20 more tests. Each ran in active and passive mode at two parameter
 settings. Each scoreboard also rejected reset-only traffic and a faulty RTL
 output. See each block's `vip/pyuvm/README.md` for commands, seeds, and
-tested parameters. Priority Queue and Bitmap Free List have separate VIP
+tested parameters. Deque, Priority Queue and Bitmap Free List have separate VIP
 regressions documented in their block guides.
 
 ### SKY130 Synthesis and Functional GLS
