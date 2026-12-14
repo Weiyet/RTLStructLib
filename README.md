@@ -148,7 +148,7 @@ and Systolic Array. Unsupported benches fail explicitly;
 the old automatic Xilinx library downloads have been removed.
 
 The default Python target, `check`, validates cocotb XML and rejects failed,
-skipped or empty test runs. All twelve pyUVM environments have run against real RTL.
+skipped or empty test runs. All 13 pyUVM environments have run against real RTL.
 The FIFO, LIFO, and List repair matrices passed 64, 40, and 72 tests respectively.
 
 Singly Linked List, Doubly Linked List, Dual Edge FF, Table, and Hash Table

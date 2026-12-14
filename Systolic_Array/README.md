@@ -80,6 +80,10 @@ the target and implementation flow.
 
 ## Verification
 
+The [SV UVM VIP](vip/uvm/README.md) and [pyUVM VIP](vip/pyuvm/README.md)
+check arithmetic, exact first-result latency, stalls and reset recovery.
+Both support active and passive operation.
+
 From the repository root in Linux/WSL:
 
 ```bash
