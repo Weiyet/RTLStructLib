@@ -86,6 +86,9 @@ the head/tail boundary without changing the designated endpoints.
 
 ## Build and Verification
 
+The [pyUVM VIP](vip/pyuvm/README.md) checks ring links and operation timing
+in active and passive modes.
+
 Use Linux/WSL with Make, Bash, Icarus Verilog, Python, cocotb, and Yosys:
 
 ```bash

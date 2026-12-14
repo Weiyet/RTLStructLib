@@ -26,3 +26,15 @@ reset while full, and 1,000 randomized cycles.
 
 The [SV UVM VIP](vip/uvm/README.md) runs with Verilator. The
 [pyUVM VIP](vip/pyuvm/README.md) runs active and passive tests with Icarus.
+
+### SKY130 functional simulation
+
+Set `PDK_ROOT` as described in the [SKY130 setup](../README.md#sky130-synthesis-and-functional-gls).
+
+```sh
+make -C Deque/tb/sv sim netlist_sim TECH=sky130 DEPTH=3 DATA_WIDTH=65 SEED=19
+```
+
+RTL and SKY130 HD TT netlists passed with seeds 123 and 19 at depth/width
+pairs 1/1, 5/13, 8/8 and 3/65. The SV bench fills every data bit with
+random stimulus, wraps both pointers in each direction and resets a full queue.

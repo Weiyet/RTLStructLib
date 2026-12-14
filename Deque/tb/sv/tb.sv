@@ -20,7 +20,9 @@ module tb #(parameter DEPTH = 8, DATA_WIDTH = 8);
         push = insert_op;
         back = select_back;
         valid = enable;
-        data_in = $urandom;
+        data_in = '0;
+        for (int offset = 0; offset < DATA_WIDTH; offset += 32)
+            data_in |= DATA_WIDTH'($urandom) << offset;
         #1;
         expected_ready = rst_n && (push ? model.size() < DEPTH : model.size() > 0);
         expected_data = 0;
@@ -43,9 +45,16 @@ module tb #(parameter DEPTH = 8, DATA_WIDTH = 8);
         discarded = $urandom(seed);
         for (int side = 0; side < 2; side++) begin
             repeat (DEPTH+1) step(1, side, 1, 1);
+            step(0, side, 0, 1);
+            step(0, !side, 0, 1);
+            repeat (2*DEPTH+1) begin
+                step(0, !side, 1, 1);
+                step(1, side, 1, 1);
+            end
             repeat (DEPTH+1) step(0, !side, 1, 1);
         end
         repeat (500) step($urandom, $urandom, $urandom, 1);
+        repeat (DEPTH) step(1, 1, 1, 1);
         step(1, 0, 1, 0);
         step(0, 0, 1, 1);
         $display("Deque PASS");

@@ -142,13 +142,13 @@ make -C Priority_Queue/vip/pyuvm DEPTH=5 MIN_FIRST=0 SEED=123
 writes `sim_build/<TOPLEVEL>.fst`. Override `SIM_BUILD` to isolate builds,
 or run `make clean` before changing elaboration parameters. SV synthesis
 also writes under `SIM_BUILD`; `NETLIST` and `SYNTH_LOG` can override those paths.
-`netlist_sim` is supported by FIFO, LIFO, Table, Hash Table, Priority Queue,
+`netlist_sim` is supported by Deque, FIFO, LIFO, Table, Hash Table, Priority Queue,
 Bitmap Free List, Singly/Doubly/Circular Linked List, List, Dual Edge FF,
 and Systolic Array. Unsupported benches fail explicitly;
 the old automatic Xilinx library downloads have been removed.
 
 The default Python target, `check`, validates cocotb XML and rejects failed,
-skipped or empty test runs. All eleven pyUVM environments have run against real RTL.
+skipped or empty test runs. All twelve pyUVM environments have run against real RTL.
 The FIFO, LIFO, and List repair matrices passed 64, 40, and 72 tests respectively.
 
 Singly Linked List, Doubly Linked List, Dual Edge FF, Table, and Hash Table
@@ -204,13 +204,14 @@ at the pinned revision in that link, with its HD TT Liberty and
 `primitives.v`/`sky130_fd_sc_hd.v` models. Keep PDKs and local validation
 artifacts outside tracked source directories.
 
-Validated with Yosys 0.9 and Icarus at the HD TT corner: **62 SKY130 GLS
-runs across 31 synthesis configurations**, each with seeds 123 and 19.
+Yosys 0.9 and Icarus passed **70 SKY130 GLS runs across 35 synthesis
+configurations** at the HD TT corner, each with seeds 123 and 19.
 Parameters omitted below use the block's SV TB Makefile defaults.
 
 | Block | Validated configurations |
 |---|---|
 | Bitmap Free List | `CAPACITY=1/5/33` |
+| Deque | defaults, `DEPTH=1 DATA_WIDTH=1`, `DEPTH=5 DATA_WIDTH=13`, `DEPTH=3 DATA_WIDTH=65` |
 | FIFO | `DEPTH=3 ASYNC=0`; `DEPTH=4 ASYNC=1` |
 | LIFO | `DEPTH=3` |
 | Table | `TABLE_SIZE=4` |

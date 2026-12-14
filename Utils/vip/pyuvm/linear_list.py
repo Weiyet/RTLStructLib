@@ -1,4 +1,4 @@
-"""Pin-level stimulus and ordered address model for NULL-terminated lists."""
+"""Pin-level stimulus and ordered address model for linked lists."""
 from .pin_agent import Interface, Scoreboard
 
 
@@ -15,8 +15,9 @@ class LinearList(Interface):
 
     def requests(self):
         n = self.n
+        data_mask = (1 << len(self.dut.data_in)) - 1
         def cmd(op, addr, data=0):
-            return dict(op_start=1, op=op, addr_in=addr, data_in=data)
+            return dict(op_start=1, op=op, addr_in=addr, data_in=data & data_mask)
         for _ in range(2):
             yield dict(rst=1)
             for i in range(n):
@@ -34,6 +35,11 @@ class LinearList(Interface):
 
 
 class LinearScoreboard(Scoreboard):
+    def read_links(self, addresses, pos):
+        previous = addresses[pos-1] if pos else self.cfg.n
+        following = addresses[pos+1] if pos+1 < len(addresses) else self.cfg.n
+        return previous, following
+
     def write(self, sample):
         pre, post = sample
         n = self.cfg.n
@@ -57,8 +63,7 @@ class LinearScoreboard(Scoreboard):
                 if op == 0:
                     fault = pos is None
                     if not fault:
-                        self.held = (values[pos], addresses[pos-1] if pos else n,
-                                     addresses[pos+1] if pos+1 < len(values) else n)
+                        self.held = (values[pos], *self.read_links(addresses, pos))
                 elif op in (1, 5):
                     if op == 5 or addr >= n:
                         pos = min(addr, len(values))
