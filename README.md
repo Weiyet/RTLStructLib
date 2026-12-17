@@ -264,6 +264,6 @@ nonzero reset on the installed Yosys 0.9 Xilinx flow has a mapping-file defect
 ### Disclaimer 
 Hardware is often highly customized — these modules are designed as references, and you're encouraged to tweak them as needed (e.g., swap registers with RAM, adjust logic latency based on your STA, use content addressable RAM instead of RTL hash table).
 <!--stackedit_data:
-eyJoaXN0b3J5IjpbODY5MzUyMjksODY5MzUyMjksLTgwMjc2NT
-A4MV19
+eyJoaXN0b3J5IjpbLTEyNTYyMzUyNDQsODY5MzUyMjksODY5Mz
+UyMjksLTgwMjc2NTA4MV19
 -->
