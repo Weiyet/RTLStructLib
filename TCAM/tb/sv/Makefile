@@ -1,0 +1,10 @@
+DUT = tcam
+SIM_OPTS ?= ../../src/tcam.sv
+DEPTH ?= 16
+KEY_WIDTH ?= 32
+DATA_WIDTH ?= 64
+PARAMETERS = DEPTH KEY_WIDTH DATA_WIDTH
+SYNTH_PARAMETERS = $(PARAMETERS)
+NETLIST_DEFINE = TCAM_NETLIST
+
+include ../../../Utils/tb/sv/Makefile
