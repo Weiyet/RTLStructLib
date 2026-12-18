@@ -32,23 +32,42 @@ module digital_cam #(
     wire in_range = {1'b0, write_addr} < LIMIT;
     wire [DEPTH-1:0] hits;
 
-    genvar slot;
+    // Node 1 covers all slots. Each left child covers the lower addresses.
+    // Pad unused leaves with misses so every level has complete pairs.
+    localparam LEAVES = 1 << $clog2(DEPTH);
+    genvar node;
     generate
-        for (slot = 0; slot < DEPTH; slot = slot + 1) begin : compare
-            assign hits[slot] = valid[slot] && keys[slot] == search_key;
+        for (node = 2*LEAVES-1; node >= 1; node = node - 1) begin : tree
+            wire found, multiple;
+            wire [ADDR_WIDTH-1:0] winner;
+            wire [DATA_WIDTH-1:0] value;
+            if (node < LEAVES) begin : pair
+                localparam LEFT = 2 * node;
+                localparam RIGHT = LEFT + 1;
+                assign found = tree[LEFT].found || tree[RIGHT].found;
+                assign multiple = tree[LEFT].multiple || tree[RIGHT].multiple ||
+                                  (tree[LEFT].found && tree[RIGHT].found);
+                assign winner = tree[LEFT].found ? tree[LEFT].winner : tree[RIGHT].winner;
+                assign value = tree[LEFT].found ? tree[LEFT].value : tree[RIGHT].value;
+            end else if (node < LEAVES + DEPTH) begin : entry
+                localparam SLOT = node - LEAVES;
+                assign hits[SLOT] = valid[SLOT] && keys[SLOT] == search_key;
+                assign found = hits[SLOT];
+                assign multiple = 1'b0;
+                assign winner = SLOT[ADDR_WIDTH-1:0];
+                assign value = payloads[SLOT];
+            end else begin : padding
+                assign found = 1'b0;
+                assign multiple = 1'b0;
+                assign winner = '0;
+                assign value = '0;
+            end
         end
     endgenerate
 
-    reg [ADDR_WIDTH-1:0] winner;
-    integer index;
-    always @* begin
-        winner = 0;
-        for (index = DEPTH-1; index >= 0; index = index - 1)
-            if (hits[index]) winner = index[ADDR_WIDTH-1:0];
-    end
-
+    // Only valid bits expose stored words, so reset need not gate these writes.
     always @(posedge clk) begin
-        if (!rst && write_en && !invalidate && in_range) begin
+        if (write_en && !invalidate && in_range) begin
             keys[write_addr] <= write_key;
             payloads[write_addr] <= write_data;
         end
@@ -69,11 +88,11 @@ module digital_cam #(
                 valid[write_addr] <= !invalidate;
             update_error <= (write_en || invalidate) && !in_range;
             result_valid <= search_en;
-            match <= search_en && |hits;
-            multi_match <= search_en && |(hits & (hits - 1'b1));
+            match <= search_en && tree[1].found;
+            multi_match <= search_en && tree[1].multiple;
             match_vec <= search_en ? hits : '0;
-            match_addr <= search_en ? winner : '0;
-            match_data <= search_en && |hits ? payloads[winner] : '0;
+            match_addr <= search_en && tree[1].found ? tree[1].winner : '0;
+            match_data <= search_en && tree[1].found ? tree[1].value : '0;
         end
     end
 endmodule

@@ -88,6 +88,14 @@ module tb #(parameter DEPTH = 16, KEY_WIDTH = 32, DATA_WIDTH = 64);
         step(1, 0, 0, 0, 0, 1, '1);
         step(1, 0, '1, '1, '1, 1, 0);
         step(0, 1, '1, 0, 0, 1, '1);
+        // Exercise every hit pattern, including duplicates across subtrees.
+        if (DEPTH <= 8) begin
+            for (int mask = 0; mask < (1 << DEPTH); mask++) begin
+                for (int addr = 0; addr < DEPTH; addr++)
+                    step(1, 0, addr_t'(addr), key_t'(mask[addr]), data_t'(addr), 0, 0);
+                step(0, 0, 0, 0, 0, 1, key_t'(1));
+            end
+        end
         repeat (1000) begin
             key = 0;
             data = 0;

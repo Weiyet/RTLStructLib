@@ -3,8 +3,8 @@
 A content-addressable memory (CAM) takes a search key and reports which
 entries match. This block implements a fully associative binary CAM in
 synthesizable SystemVerilog. Each valid slot compares its entire key in
-parallel. A priority encoder selects the lowest matching address and a
-multiplexer returns its payload.
+parallel. A balanced tree selects the lowest matching address and its
+payload together.
 
 ## Digital, ternary and analog CAM
 
@@ -42,6 +42,35 @@ those keys into any five distinct addresses. The cost is one comparator per
 slot plus priority and data selection logic. Search fanout and selection
 delay grow with depth.
 
+## How the selection tree works
+
+Each leaf reports one slot's hit, address and payload. Each pair passes
+the lower-address result up the tree if that half has a hit. Otherwise it
+passes the higher-address result. A pair reports multiple hits when either
+half already has multiple hits or both halves have a hit. Unused leaves at
+non-power-of-two depths always miss. A one-slot CAM needs no selection stage.
+
+The tree replaces a serial priority encoder followed by a payload read.
+With 32-bit keys and 64-bit payloads, Yosys 0.9 reported these longest
+combinational paths in generic logic levels before technology mapping.
+
+| Depth | Serial encoder (`dd41ff8`) | Balanced tree |
+|---:|---:|---:|
+| 5 | 19 | 13 |
+| 16 | 28 | 16 |
+| 33 | 46 | 19 |
+| 64 | 78 | 20 |
+
+To reproduce a row, change `DEPTH` in this command from the repository root.
+
+```sh
+yosys -p 'read_verilog -sv Digital_CAM/src/digital_cam.sv; chparam -set DEPTH 64 digital_cam; synth -top digital_cam -noabc; ltp -noff'
+```
+
+These counts exclude routing and cell delays. At depth 16 the shorter
+path costs about 4.3% more estimated SKY130 HD cell area, increasing from
+66,307.34 to 69,132.55 µm².
+
 ## Interface and timing
 
 Use [src/rtl_list.f](src/rtl_list.f) from the source directory. Defaults are
@@ -55,7 +84,7 @@ sees the **pre-update** contents. The next search sees the update.
 
 | Signals | Behavior |
 |---|---|
-| `rst` | Active-high asynchronous reset invalidates every slot and clears outputs. Key and payload storage need no reset. |
+| `rst` | Active-high asynchronous reset invalidates every slot and clears outputs. Writes during reset may change internal storage, but no slot becomes valid until written after reset. |
 | `write_en`, `write_addr`, `write_key`, `write_data` | Write or replace a slot and set its valid bit. The caller chooses the address. |
 | `invalidate` | Clear the valid bit at `write_addr`. Takes priority over a simultaneous write. Clearing an empty slot succeeds. |
 | `update_error` | An update targeted an address at or above `DEPTH`. Storage holds its prior contents. |
@@ -86,20 +115,23 @@ make -C Digital_CAM/tb/cocotb DEPTH=33 KEY_WIDTH=40 DATA_WIDTH=65 SEED=19 SIM_BU
 ```
 
 The SV bench checks directed operations and 1,000 randomized cycles.
+For depths up to eight it also exercises all `2^DEPTH` hit vectors.
 The cocotb dictionary model also checks each key bit and asynchronous reset
 between edges. Use a separate build directory per configuration.
 
-RTL and both Xilinx and SKY130 netlists passed the three configurations
-below with seeds 123 and 19. Both RTL benches also passed at depth 33
-with 40-bit keys and 65-bit payloads using seed 19.
+The SV bench passed on RTL and both Xilinx and SKY130 netlists for all
+four configurations below with seeds 123 and 19. Both standalone RTL
+benches also passed at 33/40/65 (seed 19) and 64/32/64 (seed 123),
+listed as depth/key bits/payload bits.
 
 | Depth | Key bits | Payload bits | SKY130 HD TT cell area (µm²) |
 |---:|---:|---:|---:|
-| 1 | 1 | 1 | 301.54 |
-| 5 | 13 | 17 | 7,458.40 |
-| 16 | 32 | 64 | 66,307.34 |
+| 1 | 1 | 1 | 271.51 |
+| 5 | 13 | 17 | 7,563.50 |
+| 8 | 8 | 8 | 6,790.26 |
+| 16 | 32 | 64 | 69,132.55 |
 
 Yosys 0.9 estimates the summed Liberty area before placement and routing.
-The three configurations vary in both depth and word width. Functional
+The configurations vary in both depth and word width. Functional
 gate-level simulation verifies logic behavior without establishing a maximum
 clock frequency.
