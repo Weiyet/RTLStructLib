@@ -10,7 +10,7 @@
 ![Verilog](https://img.shields.io/badge/Verilog-IEEE_1364--2005-blue)
 ![SystemVerilog](https://img.shields.io/badge/SystemVerilog-IEEE_1800--2017-blue)
 ![Python](https://img.shields.io/badge/Python-3.8%2B-blue)
-![Version](https://img.shields.io/badge/Version-v1.6-green)
+![Version](https://img.shields.io/badge/Version-v1.7-green)
 ![Status](https://img.shields.io/badge/Status-In_Development-yellow)
   
 </div>
@@ -30,6 +30,7 @@ By using these pre-built RTL modules, engineers can accelerate development, redu
 ✅ Open-source and community-driven <br>
 
 ### Supported Data Structures
+- [Bloom Filter](Bloom_Filter/README.md) - Two-bank membership filter with simultaneous insert and query, whole-filter clear and registered results.
 - [Reorder Buffer](Reorder_Buffer/README.md) - Tagged out-of-order completion with in-order retirement, full-buffer replacement and flush.
 - [Digital CAM](Digital_CAM/README.md) - Parallel exact-key lookup with a match vector and lowest-address payload selection.
 - [TCAM](TCAM/README.md) - Parallel wildcard lookup with per-entry masks and lowest-address priority for overlapping rules.
@@ -46,8 +47,9 @@ By using these pre-built RTL modules, engineers can accelerate development, redu
 - Hash Table – Optimized for high-speed lookups, currently only supports modulus hashing and simple multi-staged chaining to handle collision <br>
 - Dual Edge Flip Flop - Double input and output rate structure which can latch data on both rising and falling edge <br> 
 - Systolic Array - Parameterized matrix multiplication with weight-stationary PEs, tiled reduction, and output backpressure. <br>
-- Binary Tree (WIP) – Fundamental structure for hierarchical data organization <br>
-- AVL Tree (WIP) – Self-balancing binary search tree for efficient operations <br>
+- [Binary Search Tree](Binary_Search_Tree/README.md) - Ordered key/value storage with insert, update, delete, exact lookup and lower-bound queries.
+- [AVL Tree](AVL_Tree/README.md) - Ordered key/value storage with automatic rebalancing after insertion and deletion.
+- [Radix Tree](Radix_Tree/README.md) - Compressed binary trie with exact prefix search and longest-prefix matching for routing tables.
 - And More and More and More (WIP)
 
 ### License
@@ -143,15 +145,20 @@ make -C Priority_Queue/vip/pyuvm DEPTH=5 MIN_FIRST=0 SEED=123
 
 `WAVES=0` is the default. SV writes `sim_build/sim.vcd`; Icarus/cocotb
 writes `sim_build/<TOPLEVEL>.fst`. Override `SIM_BUILD` to isolate builds,
-or run `make clean` before changing elaboration parameters. SV synthesis
+or run `make clean` before changing elaboration parameters. For concurrent
+Python simulations in one directory, also give each job a unique XML path,
+such as `COCOTB_RESULTS_FILE=sim_build/d5/results-123.xml` for
+`SIM_BUILD=sim_build/d5`. SV synthesis
 also writes under `SIM_BUILD`; `NETLIST` and `SYNTH_LOG` can override those paths.
-`netlist_sim` is supported by Reorder Buffer, Digital CAM, TCAM, Deque, FIFO, LIFO, Table, Hash Table, Priority Queue,
+`netlist_sim` is supported by Radix Tree, AVL Tree, Binary Search Tree, Bloom Filter,
+Reorder Buffer, Digital CAM, TCAM,
+Deque, FIFO, LIFO, Table, Hash Table, Priority Queue,
 Bitmap Free List, Singly/Doubly/Circular Linked List, List, Dual Edge FF,
 and Systolic Array. Unsupported benches fail explicitly;
 the old automatic Xilinx library downloads have been removed.
 
 The default Python target, `check`, validates cocotb XML and rejects failed,
-skipped or empty test runs. All 16 pyUVM environments have run against real RTL.
+skipped or empty test runs. All 20 pyUVM environments have run against real RTL.
 The FIFO, LIFO, and List repair matrices passed 64, 40, and 72 tests respectively.
 
 Singly Linked List, Doubly Linked List, Dual Edge FF, Table, and Hash Table
@@ -207,13 +214,16 @@ at the pinned revision in that link, with its HD TT Liberty and
 `primitives.v`/`sky130_fd_sc_hd.v` models. Keep PDKs and local validation
 artifacts outside tracked source directories.
 
-Yosys 0.9 and Icarus passed **94 SKY130 GLS runs across 47 synthesis
+Yosys 0.9 and Icarus passed **126 SKY130 GLS runs across 63 synthesis
 configurations** at the HD TT corner, each with seeds 123 and 19.
 Parameters omitted below use the block's SV TB Makefile defaults.
 
 | Block | Validated configurations |
 |---|---|
 | Bitmap Free List | `CAPACITY=1/5/33` |
+| Radix Tree | defaults (8 routes, 32-bit keys, 16-bit values), `DEPTH=1 KEY_WIDTH=1 VALUE_WIDTH=1`, `DEPTH=5 KEY_WIDTH=13 VALUE_WIDTH=17`, `DEPTH=3 KEY_WIDTH=40 VALUE_WIDTH=65` |
+| Binary Search Tree and AVL Tree (each) | defaults, `DEPTH=1 KEY_WIDTH=1 VALUE_WIDTH=1`, `DEPTH=5 KEY_WIDTH=13 VALUE_WIDTH=17`, `DEPTH=3 KEY_WIDTH=40 VALUE_WIDTH=65` |
+| Bloom Filter | defaults, `KEY_WIDTH=1 INDEX_WIDTH=1`, `KEY_WIDTH=13 INDEX_WIDTH=3`, `KEY_WIDTH=65 INDEX_WIDTH=5` |
 | Reorder Buffer | defaults, `DEPTH=1 DATA_WIDTH=1 GEN_WIDTH=1`, `DEPTH=5 DATA_WIDTH=13 GEN_WIDTH=2`, `DEPTH=3 DATA_WIDTH=65 GEN_WIDTH=1` |
 | Deque | defaults, `DEPTH=1 DATA_WIDTH=1`, `DEPTH=5 DATA_WIDTH=13`, `DEPTH=3 DATA_WIDTH=65` |
 | Digital CAM and TCAM (each) | defaults, `DEPTH=1 KEY_WIDTH=1 DATA_WIDTH=1`, `DEPTH=5 KEY_WIDTH=13 DATA_WIDTH=17`, `DEPTH=8 KEY_WIDTH=8 DATA_WIDTH=8` |
@@ -240,7 +250,7 @@ simulation also passed. Missing Liberty, missing models, unsupported
 technology, missing reused netlist, and watchdog checks each failed as
 expected. Other configurations/corners are not yet validated for this flow.
 
-The latest verification batch adds 24 SKY130 GLS runs across 12 configurations
+An earlier verification batch covered 24 SKY130 GLS runs across 12 configurations
 of Circular Linked List, List, Dual Edge FF, and Systolic Array, plus 12 RTL
 baselines. Their block READMEs record the exact parameters. Four Xilinx GLS
 checks and four existing-block SKY130 regressions passed. Four forced GLS
@@ -260,7 +270,6 @@ nonzero reset on the installed Yosys 0.9 Xilinx flow has a mapping-file defect
   capacity (three bits for capacity four). See [Hash Table](Hash_Table/README.md).
 
 ### Work in Progress/Future Works 🚀
-🔹 Implementing Hash Binary Tree, AVL Tree and more and more <br>
 🔹 Improving performance & adding more use cases <br>
 🔹 Study research paper and implement more hardware oriented algorithm or data streamline for HW data structure <br>
 
